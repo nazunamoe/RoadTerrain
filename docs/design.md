@@ -81,7 +81,12 @@ src/
 
 각 단계가 끝나면 빌드하고, `test-checklist.md`에 시험 항목을 추가한 뒤 멈춘다.
 
-## 7. 모드 B 메모 (착수 전)
+## 6.1 확인한 사실: 도로 높이는 지형을 따라 다시 맞춰지지 않는다
+`GroundHeightSystem.UpdateHeightsJob`(디컴파일 확인)은 지형이 바뀌면 네트워크 높이를 지형에 다시 맞추는데, `GeometryFlags.FlattenTerrain`이 있는 도로(차도 대부분)와 그 노드는 **건너뛴다**(소유 부지가 없는 경우). 그 밖의 네트워크(FlattenTerrain 없음)는 `NetUtils.AdjustPosition`으로 다시 맞춰진다.
+- 모드 A: 높이맵을 바꿔도 FlattenTerrain 도로는 움직이지 않으므로, 도로 높이를 목표로 삼는 것이 안정적이다. (`OnAreaChanged`가 이 시스템에 영역을 넘기는 것은 확인했으나 인게임 확인은 필요. TODO(검증 필요))
+- 모드 B: `Node.m_Position`/`Curve.m_Bezier`의 y를 직접 바꾸면 FlattenTerrain 도로에서는 유지된다. FlattenTerrain이 아닌 네트워크는 다음 지형 변경 때 원래대로 돌아갈 수 있어 1단계 대상에서 제외하는 것을 검토한다.
+
+## 7. 모드 B 메모 (1단계 구현됨)
 - 1단계는 게임이 저장하는 데이터만 바꾼다: `Node.m_Position.y`, `Curve.m_Bezier`의 제어점 y, `Elevation`. 변경한 도로에 `Updated`를 붙이면 `GeometrySystem`이 다시 계산한다. 따라서 모드를 지워도 세이브가 유지되고 바뀐 높이도 남는다(문서화할 것).
 - 기존 `NodeSmoother` 기획(SPEC.md)의 아이디어를 이 모드로 흡수한다.
 - 2단계는 차선·소품이 따라오는지 확인해야 하는 스파이크가 먼저다. 인게임 시험 없이는 결정할 수 없다.
