@@ -1,0 +1,7 @@
+decomp/
+bin/
+obj/
+*.user
+.vs/
+node_modules/
+*.log
