@@ -200,7 +200,8 @@ namespace RoadTerrainConform
         {
             return e != Entity.Null && EntityManager.Exists(e)
                 && EntityManager.HasComponent<Edge>(e) && EntityManager.HasComponent<Curve>(e)
-                && EntityManager.HasComponent<Road>(e) && !EntityManager.HasComponent<Temp>(e);
+                && EntityManager.HasComponent<Road>(e) && !EntityManager.HasComponent<Temp>(e)
+                && !EntityManager.HasComponent<Owner>(e); // 건물 부지 안 도로는 부지가 높이를 정한다
         }
 
         /// <summary>

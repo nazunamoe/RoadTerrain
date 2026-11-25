@@ -117,9 +117,9 @@ namespace NodeHeightControl
 
             m_Hover = Entity.Null;
             bool overUi = Game.Input.InputManager.instance != null && Game.Input.InputManager.instance.mouseOverUI;
-            if (!overUi && GetRaycastResult(out Entity hit, out RaycastHit _) && IsNode(hit))
+            if (!overUi && GetRaycastResult(out Entity hit, out RaycastHit info))
             {
-                m_Hover = hit;
+                m_Hover = ResolveNode(hit, info);
             }
 
             if (applyAction.WasPressedThisFrame() && !overUi && m_Hover != Entity.Null)
@@ -171,6 +171,29 @@ namespace NodeHeightControl
 
             DrawOverlay();
             return inputDeps;
+        }
+
+        // 노드 영역을 가리키면 레이캐스트가 노드 엔티티를 돌려준다(확인: Game.Net.RaycastJobs). 도로 몸통을 가리키면 도로이므로, 끝 노드가 가까우면 그 노드로 본다.
+        private Entity ResolveNode(Entity hit, RaycastHit info)
+        {
+            if (IsNode(hit))
+            {
+                return hit;
+            }
+
+            if (hit != Entity.Null && EntityManager.Exists(hit) && EntityManager.HasComponent<Edge>(hit))
+            {
+                var edge = EntityManager.GetComponentData<Edge>(hit);
+                foreach (var n in new[] { edge.m_Start, edge.m_End })
+                {
+                    if (IsNode(n) && math.distance(EntityManager.GetComponentData<Node>(n).m_Position.xz, info.m_HitPosition.xz) <= 6f)
+                    {
+                        return n;
+                    }
+                }
+            }
+
+            return Entity.Null;
         }
 
         private static bool Pressed(ProxyAction a) => a != null && a.WasPressedThisFrame();
@@ -251,7 +274,7 @@ namespace NodeHeightControl
         {
             if (m_Selected.Count < 2)
             {
-                Mod.log.Info("nodes: 일정 경사에는 노드 2개 이상 필요(처음 고른 노드 → 마지막 고른 노드)");
+                Mod.log.Info("nodes: 일정 경사에는 노드 2개 이상 필요(고른 순서대로 경유)");
                 return;
             }
 
@@ -263,7 +286,7 @@ namespace NodeHeightControl
                 return;
             }
 
-            if (!edit.ConstantSlope(nodes[0], nodes[nodes.Count - 1], out int edges))
+            if (!edit.ConstantSlope(nodes, out int edges))
             {
                 edit.Discard();
                 Mod.log.Info("nodes: 두 노드를 잇는 도로 경로를 찾지 못함");

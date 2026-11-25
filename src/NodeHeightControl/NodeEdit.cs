@@ -39,6 +39,12 @@ namespace NodeHeightControl
                 return false;
             }
 
+            if (m_Manager.HasComponent<Owner>(node))
+            {
+                reason = "건물 부지 소유 노드";
+                return false;
+            }
+
             if (m_Manager.HasComponent<Elevation>(node) && math.any(math.abs(m_Manager.GetComponentData<Elevation>(node).m_Elevation) > 0.5f))
             {
                 reason = "고가/터널 노드";
@@ -53,6 +59,12 @@ namespace NodeHeightControl
 
             foreach (var ce in m_Manager.GetBuffer<ConnectedEdge>(node))
             {
+                if (m_Manager.HasComponent<Owner>(ce.m_Edge))
+                {
+                    reason = "건물 부지 도로와 연결됨";
+                    return false;
+                }
+
                 if (m_Manager.HasComponent<Elevation>(ce.m_Edge) && math.any(math.abs(m_Manager.GetComponentData<Elevation>(ce.m_Edge).m_Elevation) > 0.5f))
                 {
                     reason = "고가/터널 도로와 연결됨";
@@ -147,15 +159,27 @@ namespace NodeHeightControl
         }
 
         /// <summary>
-        /// 시작 노드에서 끝 노드까지 도로를 따라 일정한 경사가 되도록 사이 노드 높이를 맞춘다(수평 거리 기준 선형).
-        /// 두 노드 사이를 잇는 가장 짧은(도로 개수) 경로를 쓴다. 경로를 못 찾으면 false.
+        /// 고른 순서대로 노드들을 경유해 도로를 따라 일정한 경사가 되도록 사이 노드 높이를 맞춘다(수평 거리 기준 선형).
+        /// 각 구간은 도로 개수가 가장 적은 경로를 쓰고, 지면·부지 밖 도로만 지난다. 경로를 못 찾으면 false.
         /// </summary>
-        public bool ConstantSlope(Entity first, Entity last, out int edgeCount)
+        public bool ConstantSlope(IReadOnlyList<Entity> waypoints, out int edgeCount)
         {
             edgeCount = 0;
-            if (!FindPath(first, last, out var nodes, out var edges))
+            var nodes = new List<Entity>();
+            var edges = new List<Entity>();
+            for (int w = 0; w + 1 < waypoints.Count; w++)
             {
-                return false;
+                if (!FindPath(waypoints[w], waypoints[w + 1], out var legNodes, out var legEdges))
+                {
+                    return false;
+                }
+
+                for (int i = nodes.Count == 0 ? 0 : 1; i < legNodes.Count; i++)
+                {
+                    nodes.Add(legNodes[i]);
+                }
+
+                edges.AddRange(legEdges);
             }
 
             var lengths = new float[edges.Count];
@@ -231,7 +255,7 @@ namespace NodeHeightControl
 
                     var edge = m_Manager.GetComponentData<Edge>(ce.m_Edge);
                     var other = edge.m_Start == n ? edge.m_End : edge.m_Start;
-                    if (prev.ContainsKey(other) || !m_Manager.HasBuffer<ConnectedEdge>(other))
+                    if (prev.ContainsKey(other) || !IsEditableNode(other, out _))
                     {
                         continue;
                     }
