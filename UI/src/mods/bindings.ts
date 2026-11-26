@@ -72,6 +72,8 @@ export const actions = {
     lower: call("lower"),
     smooth: call("smooth"),
     slope: call("slope"),
+    tilt: call("tilt"),
+    untilt: call("untilt"),
     setMargin: send("setMargin"),
     setFalloff: send("setFalloff"),
     setSurfaceOffset: send("setSurfaceOffset"),

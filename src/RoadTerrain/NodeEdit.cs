@@ -506,6 +506,34 @@ namespace RoadTerrain
             }
         }
 
+        /// <summary>저장 데이터는 그대로 두고, 노드와 연결 도로의 형상을 게임이 다시 계산하게 한다.</summary>
+        public void Touch(Entity node)
+        {
+            if (!m_Manager.Exists(node) || !m_Manager.HasBuffer<ConnectedEdge>(node))
+            {
+                return;
+            }
+
+            var edges = new List<Entity>();
+            foreach (var ce in m_Manager.GetBuffer<ConnectedEdge>(node))
+            {
+                edges.Add(ce.m_Edge);
+            }
+
+            // AddComponent는 버퍼를 무효화하므로 목록을 먼저 만들고 붙인다.
+            MarkUpdated(node);
+            foreach (var e in edges)
+            {
+                MarkUpdated(e);
+                if (m_Manager.HasComponent<Edge>(e))
+                {
+                    var edge = m_Manager.GetComponentData<Edge>(e);
+                    MarkUpdated(edge.m_Start);
+                    MarkUpdated(edge.m_End);
+                }
+            }
+        }
+
         private void MarkUpdated(Entity e)
         {
             if (m_Manager.Exists(e) && !m_Manager.HasComponent<Updated>(e))
@@ -521,5 +549,7 @@ namespace RoadTerrain
         public string Label;
         public readonly List<(Entity, Node)> Nodes = new List<(Entity, Node)>();
         public readonly List<(Entity, Curve)> Curves = new List<(Entity, Curve)>();
+        /// <summary>교차로 기울임(시험)의 바꾸기 전 상태: had가 false면 기울이지 않은 상태였다.</summary>
+        public readonly List<(Entity node, bool had, float2 gradient)> Tilts = new List<(Entity node, bool had, float2 gradient)>();
     }
 }

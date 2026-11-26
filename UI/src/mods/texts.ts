@@ -27,6 +27,12 @@ export const T = {
     lower: ["Lower", "내리기"],
     smooth: ["Fit to terrain slope", "지형 경사에 붙이기"],
     slope: ["Constant slope", "일정 경사"],
+    tilt: ["Tilt whole junction (test)", "통째로 기울이기 (시험)"],
+    untilt: ["Remove tilt", "기울임 풀기"],
+    tiltNote: [
+        "Test: tilts the junction across road widths too. The tilt is not saved. Remove it before saving the game.",
+        "시험: 도로 폭 방향까지 교차로를 기울입니다. 기울임은 저장되지 않으니, 게임을 저장하기 전에 풀어 주세요.",
+    ],
 
     settings: ["Settings", "설정"],
     margin: ["Flat margin", "평평한 여유 폭"],

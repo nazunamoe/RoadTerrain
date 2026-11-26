@@ -44,7 +44,8 @@ namespace RoadTerrain
         private Entity m_LoggedHit;
         private HoverKind m_LoggedKind;
         private ProxyAction m_RaiseKey, m_LowerKey, m_SmoothKey, m_SlopeKey, m_UndoKey;
-        private bool m_RaiseRequested, m_LowerRequested, m_SmoothRequested, m_SlopeRequested;
+        private bool m_RaiseRequested, m_LowerRequested, m_SmoothRequested, m_SlopeRequested, m_TiltRequested, m_UntiltRequested;
+        private JunctionTiltSystem m_Tilt;
 
         public override int SelectedCount => m_Selected.Count;
 
@@ -55,6 +56,7 @@ namespace RoadTerrain
             base.OnCreate();
             m_Overlay = World.GetOrCreateSystemManaged<OverlayRenderSystem>();
             m_Terrain = World.GetOrCreateSystemManaged<TerrainSystem>();
+            m_Tilt = World.GetOrCreateSystemManaged<JunctionTiltSystem>();
         }
 
         public void RequestRaise() => m_RaiseRequested = true;
@@ -65,6 +67,10 @@ namespace RoadTerrain
         public void RequestSmooth() => m_SmoothRequested = true;
 
         public void RequestSlope() => m_SlopeRequested = true;
+
+        public void RequestTilt() => m_TiltRequested = true;
+
+        public void RequestUntilt() => m_UntiltRequested = true;
 
         protected override void OnStartRunning()
         {
@@ -82,7 +88,7 @@ namespace RoadTerrain
         protected override void OnStopRunning()
         {
             DisableKeys(m_RaiseKey, m_LowerKey, m_SmoothKey, m_SlopeKey, m_UndoKey);
-            m_RaiseRequested = m_LowerRequested = m_SmoothRequested = m_SlopeRequested = false;
+            m_RaiseRequested = m_LowerRequested = m_SmoothRequested = m_SlopeRequested = m_TiltRequested = m_UntiltRequested = false;
             m_Hover = Entity.Null;
             Mod.log.Info($"{toolID}: 도구 종료");
             base.OnStopRunning();
@@ -155,7 +161,18 @@ namespace RoadTerrain
 
             if (Take(ref m_SmoothRequested) | Pressed(m_SmoothKey))
             {
-                FitToTerrain(options.SmoothStrength);
+                FitToTerrain(options.SmoothStrength, false);
+            }
+
+            if (Take(ref m_TiltRequested))
+            {
+                // 통째로 기울일 때는 도로의 진입 경사도 평면에 그대로 맞춘다(강도 설정을 쓰지 않는다).
+                FitToTerrain(1f, true);
+            }
+
+            if (Take(ref m_UntiltRequested))
+            {
+                Untilt();
             }
 
             if (Take(ref m_SlopeRequested) | Pressed(m_SlopeKey))
@@ -422,8 +439,11 @@ namespace RoadTerrain
             Note($"Moved {nodes.Count} node(s) by {dy:+0.0;-0.0} m{skippedEn}", $"노드 {nodes.Count}개를 {dy:+0.0;-0.0} m 옮겼습니다{skippedKo}");
         }
 
-        /// <summary>선택한 교차로를 기반 높이맵(도로를 놓기 전의 지형)에 맞춘 평면에 붙인다.</summary>
-        private void FitToTerrain(float strength)
+        /// <summary>
+        /// 선택한 교차로를 기반 높이맵(도로를 놓기 전의 지형)에 맞춘 평면에 붙인다.
+        /// tilt가 true면(시험) 저장 데이터를 맞춘 뒤 교차로 형상도 폭 방향까지 그 평면으로 기울인다.
+        /// </summary>
+        private void FitToTerrain(float strength, bool tilt)
         {
             var edit = new NodeEdit(EntityManager);
             var nodes = EditableSelection(edit, 1);
@@ -438,6 +458,7 @@ namespace RoadTerrain
             float steepest = 0f;
             float largest = 0f;
             string reason = string.Empty;
+            var tilts = new List<(Entity node, float2 gradient)>();
             foreach (var n in nodes)
             {
                 if (!edit.IsFittableNode(n, out NodeSkip skip))
@@ -474,6 +495,7 @@ namespace RoadTerrain
 
                 largest = math.max(largest, edit.FitToPlane(n, plane.Height, gradient, strength));
                 steepest = math.max(steepest, math.length(gradient));
+                tilts.Add((n, gradient));
                 done++;
             }
 
@@ -483,7 +505,24 @@ namespace RoadTerrain
                 return;
             }
 
-            var record = edit.Commit($"지형 붙이기 x{done}");
+            var record = edit.Commit(tilt ? $"통째로 기울이기 x{done}" : $"지형 붙이기 x{done}");
+            if (tilt)
+            {
+                foreach (var (n, gradient) in tilts)
+                {
+                    bool had = m_Tilt.TryGet(n, out float2 previous);
+                    if (had && math.distance(previous, gradient) < 0.0005f)
+                    {
+                        continue;
+                    }
+
+                    record = record ?? new EditRecord { Label = $"통째로 기울이기 x{done}" };
+                    record.Tilts.Add((n, had, previous));
+                    m_Tilt.Set(n, gradient);
+                    edit.Touch(n);
+                }
+            }
+
             if (record == null)
             {
                 Note(
@@ -494,8 +533,13 @@ namespace RoadTerrain
 
             Push(record);
             int skipped = m_Selected.Count - done;
-            string en = $"Fitted {done} node(s): slope {steepest * 100f:0.0}%, moved up to {largest:0.00} m";
-            string ko = $"노드 {done}개를 지형에 붙였습니다: 경사 {steepest * 100f:0.0}%, 최대 {largest:0.00} m 이동";
+            // 교차로 높이 변화와 진입 경사의 이동은 크기가 많이 다르므로, 먼 제어점 값임을 알 수 있게 적는다.
+            string en = tilt
+                ? $"Tilted {done} junction(s) at {steepest * 100f:0.0}% (test: not saved, gone after reload)"
+                : $"Fitted {done} node(s): slope {steepest * 100f:0.0}%, road shape moved up to {largest:0.00} m (away from the junction)";
+            string ko = tilt
+                ? $"교차로 {done}개를 {steepest * 100f:0.0}%로 통째로 기울였습니다 (시험: 저장되지 않아 다시 불러오면 풀립니다)"
+                : $"노드 {done}개를 지형에 붙였습니다: 경사 {steepest * 100f:0.0}%, 도로 모양 기준점 최대 {largest:0.00} m 이동(교차로에서 떨어진 곳)";
             if (limited > 0)
             {
                 en += " (limited to the road's maximum slope)";
@@ -509,6 +553,42 @@ namespace RoadTerrain
             }
 
             Note(en, ko);
+        }
+
+        /// <summary>
+        /// 선택한 노드의 기울임을 풀고 형상·차선을 게임이 다시 계산하게 한다.
+        /// 기울이지 않은 노드도 다시 계산시킨다(기울인 채 저장한 세이브에서 차선이 어긋난 곳을 고치는 용도).
+        /// </summary>
+        private void Untilt()
+        {
+            if (m_Selected.Count == 0)
+            {
+                Note("Select a node first", "먼저 노드를 클릭해 고르세요", true);
+                return;
+            }
+
+            var edit = new NodeEdit(EntityManager);
+            var record = new EditRecord { Label = "기울임 풀기" };
+            foreach (var n in m_Selected)
+            {
+                if (m_Tilt.TryGet(n, out float2 gradient))
+                {
+                    record.Tilts.Add((n, true, gradient));
+                    m_Tilt.Remove(n);
+                }
+
+                edit.Touch(n);
+            }
+
+            if (record.Tilts.Count > 0)
+            {
+                Push(record);
+                Note($"Removed the tilt of {record.Tilts.Count} junction(s)", $"교차로 {record.Tilts.Count}개의 기울임을 풀었습니다");
+            }
+            else
+            {
+                Note($"Recalculated {m_Selected.Count} node(s) (none was tilted)", $"기울인 곳은 없었고, 노드 {m_Selected.Count}개를 다시 계산했습니다");
+            }
         }
 
         private void ConstantSlope()
@@ -545,7 +625,22 @@ namespace RoadTerrain
 
             var record = m_History[m_History.Count - 1];
             m_History.RemoveAt(m_History.Count - 1);
-            new NodeEdit(EntityManager).Undo(record);
+            var edit = new NodeEdit(EntityManager);
+            edit.Undo(record);
+            foreach (var (node, had, gradient) in record.Tilts)
+            {
+                if (had)
+                {
+                    m_Tilt.Set(node, gradient);
+                }
+                else
+                {
+                    m_Tilt.Remove(node);
+                }
+
+                edit.Touch(node);
+            }
+
             Mod.log.Info($"{toolID}: 되돌린 기록 {record.Label}");
             Note($"Heights restored ({m_History.Count} more to undo)", $"높이를 되돌렸습니다 (남은 기록 {m_History.Count}개)");
         }

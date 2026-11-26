@@ -72,6 +72,11 @@ function NodeActions({ state, t }: { state: PanelState; t: Tr }) {
                 <Button label={t("slope")} disabled={state.ready < 2} onClick={actions.slope} />
             </div>
             <div className={styles.buttonRow}>
+                <Button primary label={t("tilt")} disabled={none} onClick={actions.tilt} />
+                <Button label={t("untilt")} disabled={state.selected === 0} onClick={actions.untilt} />
+            </div>
+            <div className={styles.help}>{t("tiltNote")}</div>
+            <div className={styles.buttonRow}>
                 <Button label={t("undo")} disabled={state.undo === 0} onClick={actions.undo} />
                 <Button label={t("clear")} disabled={state.selected === 0} onClick={actions.clear} />
             </div>

@@ -60,6 +60,8 @@ namespace RoadTerrain
             AddBinding(new TriggerBinding(kGroup, "lower", () => WhenActive(m_Nodes, m_Nodes.RequestLower)));
             AddBinding(new TriggerBinding(kGroup, "smooth", () => WhenActive(m_Nodes, m_Nodes.RequestSmooth)));
             AddBinding(new TriggerBinding(kGroup, "slope", () => WhenActive(m_Nodes, m_Nodes.RequestSlope)));
+            AddBinding(new TriggerBinding(kGroup, "tilt", () => WhenActive(m_Nodes, m_Nodes.RequestTilt)));
+            AddBinding(new TriggerBinding(kGroup, "untilt", () => WhenActive(m_Nodes, m_Nodes.RequestUntilt)));
 
             AddBinding(new TriggerBinding<float>(kGroup, "setMargin", v => Edit(o => o.SetMargin(v))));
             AddBinding(new TriggerBinding<float>(kGroup, "setFalloff", v => Edit(o => o.SetFalloff(v))));
