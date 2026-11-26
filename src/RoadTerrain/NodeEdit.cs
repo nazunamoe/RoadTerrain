@@ -6,8 +6,20 @@ using Game.Tools;
 using Unity.Entities;
 using Unity.Mathematics;
 
-namespace NodeHeightControl
+namespace RoadTerrain
 {
+    /// <summary>노드를 편집할 수 없는 이유.</summary>
+    public enum NodeSkip
+    {
+        None,
+        NotNode,
+        Owned,
+        Elevated,
+        NoRoad,
+        OwnedRoad,
+        ElevatedRoad,
+    }
+
     /// <summary>
     /// 노드·도로 높이를 게임이 저장하는 데이터(Node.m_Position.y, Curve.m_Bezier의 y)만 바꿔 편집한다.
     /// 바꾼 뒤 Updated를 붙이면 GeometrySystem·LaneSystem 등이 다시 계산한다(GroundHeightSystem도 같은 방식으로 고친다).
@@ -30,30 +42,30 @@ namespace NodeHeightControl
         public IReadOnlyList<Entity> Skipped => m_Skipped;
 
         /// <summary>1단계는 지면 노드만 다룬다: 고가·터널(Elevation 0.5 m 이상)은 제외한다.</summary>
-        public bool IsEditableNode(Entity node, out string reason)
+        public bool IsEditableNode(Entity node, out NodeSkip reason)
         {
-            reason = string.Empty;
+            reason = NodeSkip.None;
             if (!m_Manager.Exists(node) || !m_Manager.HasComponent<Node>(node) || m_Manager.HasComponent<Edge>(node) || m_Manager.HasComponent<Temp>(node))
             {
-                reason = "노드가 아님";
+                reason = NodeSkip.NotNode;
                 return false;
             }
 
             if (m_Manager.HasComponent<Owner>(node))
             {
-                reason = "건물 부지 소유 노드";
+                reason = NodeSkip.Owned;
                 return false;
             }
 
             if (m_Manager.HasComponent<Elevation>(node) && math.any(math.abs(m_Manager.GetComponentData<Elevation>(node).m_Elevation) > 0.5f))
             {
-                reason = "고가/터널 노드";
+                reason = NodeSkip.Elevated;
                 return false;
             }
 
             if (!m_Manager.HasBuffer<ConnectedEdge>(node) || m_Manager.GetBuffer<ConnectedEdge>(node).Length == 0)
             {
-                reason = "연결된 도로 없음";
+                reason = NodeSkip.NoRoad;
                 return false;
             }
 
@@ -61,13 +73,13 @@ namespace NodeHeightControl
             {
                 if (m_Manager.HasComponent<Owner>(ce.m_Edge))
                 {
-                    reason = "건물 부지 도로와 연결됨";
+                    reason = NodeSkip.OwnedRoad;
                     return false;
                 }
 
                 if (m_Manager.HasComponent<Elevation>(ce.m_Edge) && math.any(math.abs(m_Manager.GetComponentData<Elevation>(ce.m_Edge).m_Elevation) > 0.5f))
                 {
-                    reason = "고가/터널 도로와 연결됨";
+                    reason = NodeSkip.ElevatedRoad;
                     return false;
                 }
             }

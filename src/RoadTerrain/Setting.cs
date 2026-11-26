@@ -1,0 +1,163 @@
+using Colossal.IO.AssetDatabase;
+using Game.Input;
+using Game.Modding;
+using Game.Settings;
+using TerrainCore;
+using Unity.Mathematics;
+
+namespace RoadTerrain
+{
+    [FileLocation(nameof(RoadTerrain))]
+    [SettingsUITabOrder(kTerrainTab, kNodeTab)]
+    [SettingsUIGroupOrder(kTerrainKeyGroup, kShapeGroup, kNodeKeyGroup, kEditGroup)]
+    [SettingsUIShowGroupName(kTerrainKeyGroup, kShapeGroup, kNodeKeyGroup, kEditGroup)]
+    [SettingsUIKeyboardAction(kToggleConformAction, ActionType.Button, usages: new[] { Usages.kDefaultUsage, Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kApplyAction, ActionType.Button, usages: new[] { Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kConformUndoAction, ActionType.Button, usages: new[] { Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kToggleNodesAction, ActionType.Button, usages: new[] { Usages.kDefaultUsage, Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kRaiseAction, ActionType.Button, usages: new[] { Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kLowerAction, ActionType.Button, usages: new[] { Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kSmoothAction, ActionType.Button, usages: new[] { Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kSlopeAction, ActionType.Button, usages: new[] { Usages.kToolUsage })]
+    [SettingsUIKeyboardAction(kNodeUndoAction, ActionType.Button, usages: new[] { Usages.kToolUsage })]
+    public class Setting : ModSetting
+    {
+        public const string kTerrainTab = "Terrain";
+        public const string kNodeTab = "Nodes";
+        public const string kTerrainKeyGroup = "TerrainKeys";
+        public const string kShapeGroup = "Shape";
+        public const string kNodeKeyGroup = "NodeKeys";
+        public const string kEditGroup = "Edit";
+
+        public const string kToggleConformAction = "ToggleConform";
+        public const string kApplyAction = "ApplyConform";
+        public const string kConformUndoAction = "UndoConform";
+        public const string kToggleNodesAction = "ToggleNodes";
+        public const string kRaiseAction = "RaiseNodes";
+        public const string kLowerAction = "LowerNodes";
+        public const string kSmoothAction = "SmoothNodes";
+        public const string kSlopeAction = "SlopeNodes";
+        public const string kNodeUndoAction = "UndoNodes";
+
+        public Setting(IMod mod) : base(mod)
+        {
+            SetDefaults();
+        }
+
+        // ---- 지형 맞춤: 단축키 ----
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.T, kToggleConformAction, ctrl: true, shift: true)]
+        [SettingsUISection(kTerrainTab, kTerrainKeyGroup)]
+        public ProxyBinding ToggleConformBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.Enter, kApplyAction)]
+        [SettingsUISection(kTerrainTab, kTerrainKeyGroup)]
+        public ProxyBinding ApplyBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.Z, kConformUndoAction, shift: true)]
+        [SettingsUISection(kTerrainTab, kTerrainKeyGroup)]
+        public ProxyBinding ConformUndoBinding { get; set; }
+
+        // ---- 지형 맞춤: 모양 (패널에서도 바꾼다. 범위는 아래 Set* 와 같아야 한다) ----
+
+        /// <summary>도로 가장자리 바깥으로 지형을 도로 높이에 그대로 맞추는 폭(m).</summary>
+        [SettingsUISlider(min = 0, max = 10, step = 0.5f, unit = "floatSingleFraction")]
+        [SettingsUISection(kTerrainTab, kShapeGroup)]
+        public float Margin { get; set; }
+
+        /// <summary>그 바깥으로 원래 지형과 이어주는 폭(m).</summary>
+        [SettingsUISlider(min = 0, max = 60, step = 1f, unit = "floatSingleFraction")]
+        [SettingsUISection(kTerrainTab, kShapeGroup)]
+        public float Falloff { get; set; }
+
+        [SettingsUISection(kTerrainTab, kShapeGroup)]
+        public SlopeShape Shape { get; set; }
+
+        [SettingsUISection(kTerrainTab, kShapeGroup)]
+        public CutFillMode Mode { get; set; }
+
+        /// <summary>기반 높이맵을 도로면보다 낮춰 두는 양(m). TODO(검증 필요): 인게임에서 적정값 확인.</summary>
+        [SettingsUISlider(min = 0, max = 1, step = 0.05f, unit = "floatSingleFraction")]
+        [SettingsUISection(kTerrainTab, kShapeGroup)]
+        public float SurfaceOffset { get; set; }
+
+        // ---- 노드 높이: 단축키 ----
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.N, kToggleNodesAction, ctrl: true, shift: true)]
+        [SettingsUISection(kNodeTab, kNodeKeyGroup)]
+        public ProxyBinding ToggleNodesBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.PageUp, kRaiseAction)]
+        [SettingsUISection(kNodeTab, kNodeKeyGroup)]
+        public ProxyBinding RaiseBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.PageDown, kLowerAction)]
+        [SettingsUISection(kNodeTab, kNodeKeyGroup)]
+        public ProxyBinding LowerBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.Home, kSmoothAction)]
+        [SettingsUISection(kNodeTab, kNodeKeyGroup)]
+        public ProxyBinding SmoothBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.End, kSlopeAction)]
+        [SettingsUISection(kNodeTab, kNodeKeyGroup)]
+        public ProxyBinding SlopeBinding { get; set; }
+
+        [SettingsUIKeyboardBinding(BindingKeyboard.X, kNodeUndoAction, shift: true)]
+        [SettingsUISection(kNodeTab, kNodeKeyGroup)]
+        public ProxyBinding NodeUndoBinding { get; set; }
+
+        [SettingsUISection(kNodeTab, kNodeKeyGroup)]
+        public bool ResetBindings
+        {
+            set => ResetKeyBindings();
+        }
+
+        // ---- 노드 높이: 편집 ----
+
+        /// <summary>한 번에 올리거나 내리는 높이(m).</summary>
+        [SettingsUISlider(min = 0.1f, max = 5f, step = 0.1f, unit = "floatSingleFraction")]
+        [SettingsUISection(kNodeTab, kEditGroup)]
+        public float HeightStep { get; set; }
+
+        /// <summary>진입 구간 다듬기 강도. 1이면 노드에서 완전히 수평으로 출발한다.</summary>
+        [SettingsUISlider(min = 0.1f, max = 1f, step = 0.05f, unit = "floatSingleFraction")]
+        [SettingsUISection(kNodeTab, kEditGroup)]
+        public float SmoothStrength { get; set; }
+
+        // ---- 패널에서 바꿀 때: 설정 화면의 범위·단계에 맞춰 자른다 ----
+
+        public void SetMargin(float v) => Margin = Snap(v, 0f, 10f, 0.5f);
+
+        public void SetFalloff(float v) => Falloff = Snap(v, 0f, 60f, 1f);
+
+        public void SetSurfaceOffset(float v) => SurfaceOffset = Snap(v, 0f, 1f, 0.05f);
+
+        public void SetHeightStep(float v) => HeightStep = Snap(v, 0.1f, 5f, 0.1f);
+
+        public void SetSmoothStrength(float v) => SmoothStrength = Snap(v, 0.1f, 1f, 0.05f);
+
+        private static float Snap(float v, float min, float max, float step) => math.clamp(math.round(v / step) * step, min, max);
+
+        public ConformParams ToParams() => new ConformParams
+        {
+            Margin = Margin,
+            Falloff = Falloff,
+            SurfaceOffset = SurfaceOffset,
+            Shape = Shape,
+            Mode = Mode,
+        };
+
+        public override void SetDefaults()
+        {
+            var d = ConformParams.Default;
+            Margin = d.Margin;
+            Falloff = d.Falloff;
+            SurfaceOffset = d.SurfaceOffset;
+            Shape = d.Shape;
+            Mode = d.Mode;
+            HeightStep = 0.5f;
+            SmoothStrength = 1f;
+        }
+    }
+}

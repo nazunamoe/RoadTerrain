@@ -13,19 +13,23 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 
-namespace RoadTerrainConform
+namespace RoadTerrain
 {
     /// <summary>
-    /// 도로 구간 선택형 도구(모드 A 1단계). 도로를 클릭해 고르고 Enter로 적용하면 주변 기반 높이맵을 도로 높이에 맞춘다.
+    /// 도로 구간 선택형 도구(지형 맞춤). 도로를 클릭해 고르고 적용하면 주변 기반 높이맵을 도로 높이에 맞춘다.
     /// 지면 도로만 대상이다: 고가·터널(Elevation 또는 합성 플래그)은 처음부터 제외한다.
     /// </summary>
-    public partial class ConformTool : ToolBaseSystem
+    public partial class ConformTool : PanelTool
     {
-        public override string toolID => "RoadTerrainConform.Tool";
+        public override string toolID => "RoadTerrain.Conform";
 
-        public override PrefabBase GetPrefab() => null;
-
-        public override bool TrySetPrefab(PrefabBase prefab) => false;
+        private enum Skip
+        {
+            None,
+            NotRoad,
+            Elevated,
+            NoComposition,
+        }
 
         private TerrainSystem m_Terrain;
         private WaterSystem m_Water;
@@ -34,10 +38,13 @@ namespace RoadTerrainConform
         private readonly HashSet<Entity> m_Selected = new HashSet<Entity>();
         private readonly TerrainUndo m_Undo = new TerrainUndo(10);
         private Entity m_Hover;
-        private bool m_UndoRequested;
+        private bool m_ApplyRequested;
         private ProxyAction m_ApplyKey;
         private ProxyAction m_UndoKey;
-        private string m_LastSkipReason = string.Empty;
+
+        public override int SelectedCount => m_Selected.Count;
+
+        public override int UndoCount => m_Undo.Count;
 
         protected override void OnCreate()
         {
@@ -47,52 +54,22 @@ namespace RoadTerrainConform
             m_Overlay = World.GetOrCreateSystemManaged<OverlayRenderSystem>();
         }
 
-        public void Activate()
-        {
-            m_ToolSystem.activeTool = this;
-        }
-
-        public void RequestUndo() => m_UndoRequested = true;
+        public void RequestApply() => m_ApplyRequested = true;
 
         protected override void OnStartRunning()
         {
             base.OnStartRunning();
-            applyAction.shouldBeEnabled = true;
-            secondaryApplyAction.shouldBeEnabled = true;
-            var options = Mod.Options;
-            if (options != null)
-            {
-                m_ApplyKey = options.GetAction(Setting.kApplyAction);
-                m_UndoKey = options.GetAction(Setting.kUndoAction);
-                if (m_ApplyKey != null)
-                {
-                    m_ApplyKey.shouldBeEnabled = true;
-                }
-
-                if (m_UndoKey != null)
-                {
-                    m_UndoKey.shouldBeEnabled = true;
-                }
-            }
-
-            Mod.log.Info($"conform: 도구 시작 (선택 {m_Selected.Count}개, 되돌리기 {m_Undo.Count}개)");
+            m_ApplyKey = EnableKey(Setting.kApplyAction);
+            m_UndoKey = EnableKey(Setting.kConformUndoAction);
+            Mod.log.Info($"{toolID}: 도구 시작 (선택 {m_Selected.Count}개, 되돌리기 {m_Undo.Count}개)");
         }
 
         protected override void OnStopRunning()
         {
-            applyAction.shouldBeEnabled = false;
-            secondaryApplyAction.shouldBeEnabled = false;
-            if (m_ApplyKey != null)
-            {
-                m_ApplyKey.shouldBeEnabled = false;
-            }
-
-            if (m_UndoKey != null)
-            {
-                m_UndoKey.shouldBeEnabled = false;
-            }
-
+            DisableKeys(m_ApplyKey, m_UndoKey);
+            m_ApplyRequested = false;
             m_Hover = Entity.Null;
+            Mod.log.Info($"{toolID}: 도구 종료");
             base.OnStopRunning();
         }
 
@@ -103,6 +80,7 @@ namespace RoadTerrainConform
             m_Selected.Clear();
             m_Undo.Clear();
             m_Hover = Entity.Null;
+            ResetPanelState();
         }
 
         protected override void OnDestroy()
@@ -132,25 +110,36 @@ namespace RoadTerrainConform
 
             // 마우스 아래 도로
             m_Hover = Entity.Null;
-            bool overUi = Game.Input.InputManager.instance != null && Game.Input.InputManager.instance.mouseOverUI;
+            bool overUi = MouseOverUI;
             if (!overUi && GetRaycastResult(out Entity hit, out RaycastHit _) && IsRoadEdge(hit))
             {
                 m_Hover = hit;
             }
 
-            if (applyAction.WasPressedThisFrame() && !overUi && m_Hover != Entity.Null)
+            UpdateHoverText();
+
+            if (applyAction.WasPressedThisFrame() && !overUi)
             {
-                if (!m_Selected.Remove(m_Hover))
+                if (m_Hover == Entity.Null)
+                {
+                    Note("No road here. Point at the middle of a road segment.", "여기에는 고를 도로가 없습니다. 도로 구간의 가운데를 가리키세요.", true);
+                }
+                else if (m_Selected.Remove(m_Hover))
+                {
+                    Note($"Road deselected ({m_Selected.Count} selected)", $"도로 선택 해제 (선택 {m_Selected.Count}개)");
+                }
+                else
                 {
                     m_Selected.Add(m_Hover);
+                    Note($"Road selected ({m_Selected.Count} selected)", $"도로 선택 (선택 {m_Selected.Count}개)");
                 }
             }
 
-            if (secondaryApplyAction.WasPressedThisFrame())
+            if (secondaryApplyAction.WasPressedThisFrame() && !overUi)
             {
                 if (m_Selected.Count > 0)
                 {
-                    m_Selected.Clear();
+                    ClearSelection();
                 }
                 else
                 {
@@ -159,19 +148,63 @@ namespace RoadTerrainConform
                 }
             }
 
-            if (m_ApplyKey != null && m_ApplyKey.WasPressedThisFrame())
+            if (TakeClearRequest())
+            {
+                ClearSelection();
+            }
+
+            if (Take(ref m_ApplyRequested) | Pressed(m_ApplyKey))
             {
                 ApplySelection(options);
             }
 
-            if (m_UndoRequested || (m_UndoKey != null && m_UndoKey.WasPressedThisFrame()))
+            if (TakeUndoRequest() | Pressed(m_UndoKey))
             {
-                m_UndoRequested = false;
                 UndoLast();
             }
 
             DrawOverlay(options);
             return inputDeps;
+        }
+
+        private void ClearSelection()
+        {
+            m_Selected.Clear();
+            Note("Selection cleared", "선택을 비웠습니다");
+        }
+
+        private void UpdateHoverText()
+        {
+            HoverSelectable = false;
+            if (m_Hover == Entity.Null)
+            {
+                HoverText = Mod.Text("nothing", "대상 없음");
+            }
+            else if (TryBuildPath(m_Hover, out _, out _, out _, out Skip skip))
+            {
+                HoverSelectable = true;
+                HoverText = Mod.Text("road", "도로");
+            }
+            else
+            {
+                HoverSelectable = true;
+                HoverText = Mod.Text("road - cannot be applied: ", "도로 - 적용 불가: ") + Describe(skip);
+            }
+        }
+
+        private static string Describe(Skip skip)
+        {
+            switch (skip)
+            {
+                case Skip.NotRoad:
+                    return Mod.Text("not a road", "도로가 아님");
+                case Skip.Elevated:
+                    return Mod.Text("elevated or tunnel", "고가·터널·경사 구간");
+                case Skip.NoComposition:
+                    return Mod.Text("no road data yet", "도로 정보 없음");
+                default:
+                    return string.Empty;
+            }
         }
 
         private void PruneSelection()
@@ -205,18 +238,18 @@ namespace RoadTerrainConform
         }
 
         /// <summary>
-        /// 도로 한 구간의 중심선 표본을 만든다. 지면 도로가 아니면 false(이유는 reason).
+        /// 도로 한 구간의 중심선 표본을 만든다. 지면 도로가 아니면 false(이유는 skip).
         /// 높이는 도로 곡선(Curve)의 값, 폭은 합성(NetCompositionData.m_Width)의 값이다.
         /// </summary>
-        private bool TryBuildPath(Entity edge, out PathSample[] path, out Bezier4x3 curve, out float width, out string reason)
+        private bool TryBuildPath(Entity edge, out PathSample[] path, out Bezier4x3 curve, out float width, out Skip skip)
         {
             path = null;
             curve = default;
             width = 0f;
-            reason = string.Empty;
+            skip = Skip.None;
             if (!IsRoadEdge(edge))
             {
-                reason = "도로가 아님";
+                skip = Skip.NotRoad;
                 return false;
             }
 
@@ -225,28 +258,28 @@ namespace RoadTerrainConform
                 float2 el = EntityManager.GetComponentData<Elevation>(edge).m_Elevation;
                 if (math.any(math.abs(el) > 0.5f))
                 {
-                    reason = "고가/터널/경사 구간";
+                    skip = Skip.Elevated;
                     return false;
                 }
             }
 
             if (!EntityManager.HasComponent<Composition>(edge))
             {
-                reason = "합성 정보 없음";
+                skip = Skip.NoComposition;
                 return false;
             }
 
             Entity composition = EntityManager.GetComponentData<Composition>(edge).m_Edge;
             if (composition == Entity.Null || !EntityManager.HasComponent<NetCompositionData>(composition))
             {
-                reason = "합성 정보 없음";
+                skip = Skip.NoComposition;
                 return false;
             }
 
             var data = EntityManager.GetComponentData<NetCompositionData>(composition);
             if ((data.m_Flags.m_General & (CompositionFlags.General.Elevated | CompositionFlags.General.Tunnel)) != 0)
             {
-                reason = "고가/터널 합성";
+                skip = Skip.Elevated;
                 return false;
             }
 
@@ -268,28 +301,30 @@ namespace RoadTerrainConform
         {
             if (m_Selected.Count == 0)
             {
-                Mod.log.Info("conform: 선택한 도로가 없음");
+                Note("Select a road first", "먼저 도로를 클릭해 고르세요", true);
                 return;
             }
 
             var paths = new List<PathSample[]>();
             int skipped = 0;
+            string reason = string.Empty;
             foreach (var e in m_Selected)
             {
-                if (TryBuildPath(e, out var path, out _, out _, out string reason))
+                if (TryBuildPath(e, out var path, out _, out _, out Skip skip))
                 {
                     paths.Add(path);
                 }
                 else
                 {
                     skipped++;
-                    Mod.log.Info($"conform: 제외 {e.Index} ({reason})");
+                    reason = Describe(skip);
+                    Mod.log.Info($"{toolID}: 제외 {e.Index} ({skip})");
                 }
             }
 
             if (paths.Count == 0)
             {
-                Mod.log.Info($"conform: 적용할 지면 도로가 없음 (제외 {skipped}개)");
+                Note($"None of the selected roads can be applied: {reason}", $"적용할 수 있는 지면 도로가 없습니다: {reason}", true);
                 return;
             }
 
@@ -298,13 +333,13 @@ namespace RoadTerrainConform
             if (!Conformer.GetWorldBounds(paths, p, out float2 min, out float2 max)
                 || !frame.TryGetRegion(min, max, out int x, out int y, out int w, out int h))
             {
-                Mod.log.Info("conform: 높이맵 범위 밖");
+                Note("Outside the terrain heightmap", "지형 높이맵 범위 밖입니다", true);
                 return;
             }
 
             if (!HeightmapAccess.TryRead(m_Terrain, x, y, w, h, out ushort[] data))
             {
-                Mod.log.Warn("conform: 높이맵 읽기 실패 — 아무것도 바꾸지 않음");
+                Note("Could not read the terrain. Nothing was changed.", "지형을 읽지 못했습니다. 아무것도 바꾸지 않았습니다.", true);
                 return;
             }
 
@@ -314,13 +349,16 @@ namespace RoadTerrainConform
             if (changed == 0)
             {
                 snapshot.Dispose();
-                Mod.log.Info("conform: 바뀐 텍셀 없음 (이미 맞춰져 있음)");
+                Note("Nothing to change: the terrain already fits", "바꿀 것이 없습니다. 지형이 이미 맞춰져 있습니다.");
                 return;
             }
 
             m_Undo.Push(snapshot);
             HeightmapAccess.Write(m_Terrain, m_Water, frame, x, y, w, h, data);
-            Mod.log.Info($"conform: 적용 — 도로 {paths.Count}개(제외 {skipped}), 영역 {w}x{h} 텍셀, 바뀐 텍셀 {changed}, 되돌리기 {m_Undo.Count}개");
+            Mod.log.Info($"{toolID}: 영역 {w}x{h} 텍셀, 바뀐 텍셀 {changed}, 되돌리기 {m_Undo.Count}개");
+            string skippedEn = skipped > 0 ? $", {skipped} skipped ({reason})" : string.Empty;
+            string skippedKo = skipped > 0 ? $", {skipped}개 제외({reason})" : string.Empty;
+            Note($"Terrain fitted around {paths.Count} road(s){skippedEn}", $"도로 {paths.Count}개 주변 지형을 맞췄습니다{skippedKo}");
             m_Selected.Clear();
         }
 
@@ -328,11 +366,11 @@ namespace RoadTerrainConform
         {
             if (m_Undo.Pop(m_Terrain, m_Water))
             {
-                Mod.log.Info($"conform: 되돌림 (남은 기록 {m_Undo.Count}개)");
+                Note($"Terrain restored ({m_Undo.Count} more to undo)", $"지형을 되돌렸습니다 (남은 기록 {m_Undo.Count}개)");
             }
             else
             {
-                Mod.log.Info("conform: 되돌릴 기록이 없음");
+                Note("Nothing to undo", "되돌릴 기록이 없습니다", true);
             }
         }
 
@@ -348,10 +386,13 @@ namespace RoadTerrainConform
             var skipColor = new Color(0.95f, 0.45f, 0.35f, 0.7f);
             var hoverColor = new Color(1f, 1f, 1f, 0.6f);
 
+            int ready = 0;
+            string skipText = string.Empty;
             foreach (var e in m_Selected)
             {
-                if (TryBuildPath(e, out _, out var curve, out float width, out string reason))
+                if (TryBuildPath(e, out _, out var curve, out float width, out Skip skip))
                 {
+                    ready++;
                     // 영향 범위(옅게) + 도로 폭(진하게)
                     buffer.DrawCurve(fillOuter, fillOuter, 0f, OverlayRenderSystem.StyleFlags.Projected, curve, width + reach, new float2(0f));
                     buffer.DrawCurve(lineInner, lineInner, 0f, OverlayRenderSystem.StyleFlags.Projected, curve, width, new float2(0f));
@@ -360,13 +401,15 @@ namespace RoadTerrainConform
                 {
                     var c = EntityManager.GetComponentData<Curve>(e).m_Bezier;
                     buffer.DrawCurve(skipColor, skipColor, 0f, OverlayRenderSystem.StyleFlags.Projected, c, 4f, new float2(0f));
-                    if (reason != m_LastSkipReason)
+                    if (skipText.Length == 0)
                     {
-                        m_LastSkipReason = reason;
-                        Mod.log.Info($"conform: 선택됐지만 적용 불가 ({reason})");
+                        skipText = Describe(skip);
                     }
                 }
             }
+
+            ReadyCount = ready;
+            SkipText = skipText;
 
             if (m_Hover != Entity.Null && !m_Selected.Contains(m_Hover))
             {
@@ -375,53 +418,6 @@ namespace RoadTerrainConform
             }
 
             m_Overlay.AddBufferWriter(default);
-        }
-    }
-
-    /// <summary>켜기/끄기 단축키 처리. 도구가 꺼져 있어도 키를 받아야 해서 도구 밖에 둔다.</summary>
-    public partial class ConformControlSystem : Game.GameSystemBase
-    {
-        private ProxyAction m_ToggleAction;
-        private ToolSystem m_ToolSystem;
-        private ConformTool m_Tool;
-        private DefaultToolSystem m_Default;
-
-        protected override void OnCreate()
-        {
-            base.OnCreate();
-            m_ToolSystem = World.GetOrCreateSystemManaged<ToolSystem>();
-            m_Tool = World.GetOrCreateSystemManaged<ConformTool>();
-            m_Default = World.GetOrCreateSystemManaged<DefaultToolSystem>();
-        }
-
-        protected override void OnUpdate()
-        {
-            var options = Mod.Options;
-            if (options == null)
-            {
-                return;
-            }
-
-            if (m_ToggleAction == null)
-            {
-                m_ToggleAction = options.GetAction(Setting.kToggleAction);
-                if (m_ToggleAction != null)
-                {
-                    m_ToggleAction.shouldBeEnabled = true;
-                }
-            }
-
-            if (m_ToggleAction != null && m_ToggleAction.WasPressedThisFrame() && Game.SceneFlow.GameManager.instance.gameMode == Game.GameMode.Game)
-            {
-                if (m_ToolSystem.activeTool == m_Tool)
-                {
-                    m_ToolSystem.activeTool = m_Default;
-                }
-                else
-                {
-                    m_Tool.Activate();
-                }
-            }
         }
     }
 }

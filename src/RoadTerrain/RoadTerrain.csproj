@@ -33,9 +33,24 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<!-- 지형 계산·높이맵 접근 (ECS 타입 없는 순수 코드). -->
+		<Compile Include="..\TerrainCore\**\*.cs" Link="TerrainCore\%(RecursiveDir)%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<!-- DeployWIP이 Mods 폴더를 비우므로, 그 뒤에 React 패널(UI/)을 다시 빌드해 넣는다. -->
+	<Target Name="BuildUI" AfterTargets="DeployWIP" Condition="'$(NeedBuild)' And Exists('..\..\UI\node_modules')">
+		<Message Text="Build UI module" Importance="high" />
+		<Exec Command="npm run build" WorkingDirectory="..\..\UI" EnvironmentVariables="CSII_USERDATAPATH=$(UserDataFullPath)" />
+	</Target>
+
+	<!-- UI 의존성이 없으면 패널 없는 모드가 배포된다. 조용히 넘어가지 않게 알린다. -->
+	<Target Name="WarnNoUI" AfterTargets="DeployWIP" Condition="'$(NeedBuild)' And !Exists('..\..\UI\node_modules')">
+		<Warning Text="UI/node_modules가 없어 게임 내 패널을 빌드하지 못했습니다. UI 폴더에서 npm ci를 실행한 뒤 다시 빌드하세요." />
+	</Target>
+
+	<ItemGroup>
 		<None Include="$(ModPropsFile)" Link="Properties\Mod.props" />
 		<None Include="$(ModTargetsFile)" Link="Properties\Mod.targets" />
 	</ItemGroup>
-
 
 </Project>

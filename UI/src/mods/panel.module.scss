@@ -1,0 +1,249 @@
+// 게임 패널과 어울리는 어두운 반투명 바탕과 파란 강조색. cohtml이므로 flex만 쓴다(grid, gap 없음).
+$bg: rgba(24, 33, 51, 0.94);
+$surface: rgba(255, 255, 255, 0.05);
+$surface-hover: rgba(255, 255, 255, 0.1);
+$line: rgba(255, 255, 255, 0.1);
+$text: rgba(255, 255, 255, 0.92);
+$muted: rgba(255, 255, 255, 0.58);
+$accent: rgba(83, 170, 255, 1);
+$accent-soft: rgba(83, 170, 255, 0.28);
+$warn: rgba(255, 192, 92, 1);
+$radius: 6rem;
+
+.window {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    background-color: $bg;
+    border: 1rem solid rgba(255, 255, 255, 0.12);
+    border-radius: 10rem;
+    box-shadow: 0 8rem 24rem rgba(0, 0, 0, 0.45);
+    color: $text;
+    pointer-events: auto;
+    overflow: hidden;
+}
+
+.titleBar {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 8rem 8rem 8rem 12rem;
+    background-color: rgba(255, 255, 255, 0.06);
+    border-bottom: 1rem solid $line;
+    cursor: move;
+}
+
+.title {
+    flex: 1;
+    font-size: 15rem;
+    font-weight: bold;
+}
+
+.titleButton {
+    flex-shrink: 0;
+    margin-left: 4rem;
+    padding: 3rem 8rem;
+    color: $muted;
+    font-size: 11rem;
+    background-color: transparent;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+
+    &:hover {
+        color: $text;
+        background-color: $surface-hover;
+    }
+}
+
+.body {
+    padding: 10rem 12rem 4rem 12rem;
+}
+
+.help {
+    margin: 8rem 0;
+    color: $muted;
+    font-size: 12rem;
+    line-height: 1.4;
+}
+
+.card {
+    padding: 10rem;
+    margin-bottom: 8rem;
+    background-color: $surface;
+    border-radius: 8rem;
+}
+
+.heading {
+    margin-bottom: 4rem;
+    font-size: 13rem;
+    font-weight: bold;
+}
+
+.stats {
+    display: flex;
+    flex-direction: row;
+    margin-bottom: 6rem;
+}
+
+.stat {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.statValue {
+    font-size: 18rem;
+    font-weight: bold;
+}
+
+.statLabel {
+    color: $muted;
+    font-size: 11rem;
+}
+
+.pointer {
+    color: $muted;
+    font-size: 12rem;
+}
+
+.pointerOn {
+    color: $accent;
+}
+
+.status {
+    margin-top: 8rem;
+    padding: 5rem 8rem;
+    font-size: 12rem;
+    border-left: 3rem solid $accent;
+    background-color: rgba(83, 170, 255, 0.1);
+}
+
+.warning {
+    margin-top: 8rem;
+    padding: 5rem 8rem;
+    color: $warn;
+    font-size: 12rem;
+    border-left: 3rem solid $warn;
+    background-color: rgba(255, 192, 92, 0.08);
+}
+
+.actions {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 4rem;
+}
+
+.buttonRow {
+    display: flex;
+    flex-direction: row;
+    margin: 0 -2rem 4rem -2rem;
+}
+
+.button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 2rem;
+    padding: 7rem 8rem;
+    color: $text;
+    font-size: 13rem;
+    background-color: $surface-hover;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+
+    &:hover {
+        background-color: rgba(255, 255, 255, 0.2);
+    }
+}
+
+.primary {
+    background-color: rgba(83, 170, 255, 0.75);
+
+    &:hover {
+        background-color: $accent;
+    }
+}
+
+.disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.label {
+    margin-top: 8rem;
+    color: $muted;
+    font-size: 12rem;
+}
+
+.segmented {
+    display: flex;
+    flex-direction: row;
+    margin-top: 4rem;
+    padding: 3rem;
+    background-color: rgba(0, 0, 0, 0.25);
+    border-radius: 8rem;
+}
+
+.segment {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 5rem 6rem;
+    color: $muted;
+    font-size: 12rem;
+    background-color: transparent;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+
+    &:hover {
+        color: $text;
+    }
+}
+
+.segmentOn {
+    color: $text;
+    background-color: $accent-soft;
+}
+
+.stepper {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 4rem 0;
+    font-size: 13rem;
+}
+
+.stepperLabel {
+    flex: 1;
+}
+
+.stepButton {
+    width: 24rem;
+    height: 24rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: $text;
+    font-size: 14rem;
+    background-color: $surface-hover;
+    border: none;
+    border-radius: $radius;
+    cursor: pointer;
+
+    &:hover {
+        background-color: rgba(255, 255, 255, 0.2);
+    }
+}
+
+.stepValue {
+    width: 64rem;
+    display: flex;
+    justify-content: center;
+    font-weight: bold;
+}
