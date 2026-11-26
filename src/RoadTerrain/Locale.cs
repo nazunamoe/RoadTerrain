@@ -63,19 +63,19 @@ namespace RoadTerrain
             Opt(nameof(Setting.ToggleNodesBinding), "Open node tool", "Opens or closes the panel on the node tab.", "노드 높이 켜기/끄기", "노드 높이 패널을 열거나 닫습니다.");
             Opt(nameof(Setting.RaiseBinding), "Raise selected nodes", "Raises the selected nodes by the height step.", "선택 노드 올리기", "선택한 노드를 단계 높이만큼 올립니다.");
             Opt(nameof(Setting.LowerBinding), "Lower selected nodes", "Lowers the selected nodes by the height step.", "선택 노드 내리기", "선택한 노드를 단계 높이만큼 내립니다.");
-            Opt(nameof(Setting.SmoothBinding), "Smooth entry", "Eases the roads leaving the selected nodes so they start level at the node (removes the bump where a slope meets a flat junction).", "진입 구간 다듬기", "선택한 노드에서 나가는 도로가 노드에서 수평으로 출발하도록 완만하게 합니다(경사로가 평평한 교차로를 만나는 턱을 없앱니다).");
+            Opt(nameof(Setting.SmoothBinding), "Fit to terrain slope", "Moves the selected junctions onto the natural slope of the ground (the terrain before roads), and makes the connected roads enter at the same slope.", "지형 경사에 붙이기", "선택한 교차로를 원래 지형(도로를 놓기 전)의 경사에 맞추고, 연결된 도로가 같은 경사로 드나들게 합니다.");
             Opt(nameof(Setting.SlopeBinding), "Constant slope", "Sets a constant slope along the road from the first selected node to the last selected node.", "일정 경사", "처음 고른 노드에서 마지막 고른 노드까지 도로를 따라 경사가 일정하도록 맞춥니다.");
             Opt(nameof(Setting.NodeUndoBinding), "Undo last node edit", "Restores the heights from before the last edit. Remembers the last 20; lost when the game closes.", "마지막 편집 되돌리기", "마지막 편집 이전의 높이로 되돌립니다. 최근 20개까지 기억하며 게임을 끄면 사라집니다.");
             Opt(nameof(Setting.ResetBindings), "Reset all shortcuts", "Back to the defaults, for both tabs.", "단축키 모두 초기화", "두 탭의 단축키를 모두 기본값으로 되돌립니다.");
             Key(Setting.kToggleNodesAction, "Toggle node tool", "노드 높이 켜기/끄기");
             Key(Setting.kRaiseAction, "Raise nodes", "노드 올리기");
             Key(Setting.kLowerAction, "Lower nodes", "노드 내리기");
-            Key(Setting.kSmoothAction, "Smooth entry", "진입 구간 다듬기");
+            Key(Setting.kSmoothAction, "Fit to terrain slope", "지형 경사에 붙이기");
             Key(Setting.kSlopeAction, "Constant slope", "일정 경사");
             Key(Setting.kNodeUndoAction, "Undo node edit", "노드 편집 되돌리기");
 
             Opt(nameof(Setting.HeightStep), "Height step (m)", "How much one press raises or lowers the selected nodes.", "높이 단계 (m)", "한 번 누를 때 선택 노드를 올리거나 내리는 높이입니다.");
-            Opt(nameof(Setting.SmoothStrength), "Smoothing strength", "1 makes the roads leave the node completely level; lower values ease them only partly.", "다듬기 강도", "1이면 도로가 노드에서 완전히 수평으로 출발합니다. 낮을수록 조금만 완만해집니다.");
+            Opt(nameof(Setting.SmoothStrength), "Slope fit strength", "1 makes the roads enter the junction at the terrain's slope; lower values stay closer to their current slope. The junction height always follows the terrain.", "경사 붙이기 강도", "1이면 도로가 지형 경사 그대로 교차로를 드나듭니다. 낮을수록 지금 도로 경사에 가깝게 남깁니다. 교차로 높이는 항상 지형에 맞춥니다.");
 
             return d;
         }

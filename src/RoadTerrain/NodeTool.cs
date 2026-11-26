@@ -4,7 +4,9 @@ using Game.Common;
 using Game.Input;
 using Game.Net;
 using Game.Rendering;
+using Game.Simulation;
 using Game.Tools;
+using TerrainCore;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -13,7 +15,7 @@ using UnityEngine;
 namespace RoadTerrain
 {
     /// <summary>
-    /// 노드 높이 도구: 노드를 클릭해 고르고, 높이 올리기/내리기, 진입 구간 다듬기, 일정 경사 맞추기를 한다.
+    /// 노드 높이 도구: 노드를 클릭해 고르고, 높이 올리기/내리기, 교차로를 지형 경사에 붙이기, 일정 경사 맞추기를 한다.
     /// 지면 노드만 대상이다(고가·터널 제외).
     /// </summary>
     public partial class NodeTool : PanelTool
@@ -34,6 +36,7 @@ namespace RoadTerrain
         private const int kHistory = 20;
 
         private OverlayRenderSystem m_Overlay;
+        private TerrainSystem m_Terrain;
         private readonly List<Entity> m_Selected = new List<Entity>(); // 클릭한 순서가 곧 "시작→끝" 순서
         private readonly List<EditRecord> m_History = new List<EditRecord>();
         private Entity m_Hover;
@@ -51,12 +54,14 @@ namespace RoadTerrain
         {
             base.OnCreate();
             m_Overlay = World.GetOrCreateSystemManaged<OverlayRenderSystem>();
+            m_Terrain = World.GetOrCreateSystemManaged<TerrainSystem>();
         }
 
         public void RequestRaise() => m_RaiseRequested = true;
 
         public void RequestLower() => m_LowerRequested = true;
 
+        // "Smooth" 이름(요청·단축키·설정)은 저장된 설정 파일과 이어지도록 남겨 두었다. 하는 일은 "지형 경사에 붙이기"다.
         public void RequestSmooth() => m_SmoothRequested = true;
 
         public void RequestSlope() => m_SlopeRequested = true;
@@ -150,7 +155,7 @@ namespace RoadTerrain
 
             if (Take(ref m_SmoothRequested) | Pressed(m_SmoothKey))
             {
-                SmoothEntry(options.SmoothStrength);
+                FitToTerrain(options.SmoothStrength);
             }
 
             if (Take(ref m_SlopeRequested) | Pressed(m_SlopeKey))
@@ -305,6 +310,8 @@ namespace RoadTerrain
                     return Mod.Text("connected to a building lot road", "건물 부지 도로와 연결됨");
                 case NodeSkip.ElevatedRoad:
                     return Mod.Text("connected to an elevated or tunnel road", "고가·터널 도로와 연결됨");
+                case NodeSkip.FlatJunction:
+                    return Mod.Text("the game keeps this junction flat (roundabout, level crossing)", "게임이 평평하게 두는 교차로(회전교차로·건널목 등)");
                 default:
                     return string.Empty;
             }
@@ -372,11 +379,13 @@ namespace RoadTerrain
             return list;
         }
 
-        private void Push(EditRecord record)
+        /// <summary>되돌리기 기록에 넣는다. 바뀐 것이 없으면(record == null) 알리고 false.</summary>
+        private bool Push(EditRecord record)
         {
             if (record == null)
             {
-                return;
+                Note("Nothing changed: it is already like that", "바뀐 것이 없습니다. 이미 그 상태입니다.");
+                return false;
             }
 
             m_History.Add(record);
@@ -384,6 +393,8 @@ namespace RoadTerrain
             {
                 m_History.RemoveAt(0);
             }
+
+            return true;
         }
 
         private void Raise(float dy)
@@ -400,14 +411,19 @@ namespace RoadTerrain
                 edit.Shift(n, dy);
             }
 
-            Push(edit.Commit($"높이 {dy:+0.0;-0.0}m x{nodes.Count}"));
+            if (!Push(edit.Commit($"높이 {dy:+0.0;-0.0}m x{nodes.Count}")))
+            {
+                return;
+            }
+
             int skipped = m_Selected.Count - nodes.Count;
             string skippedEn = skipped > 0 ? $", {skipped} skipped" : string.Empty;
             string skippedKo = skipped > 0 ? $", {skipped}개 제외" : string.Empty;
             Note($"Moved {nodes.Count} node(s) by {dy:+0.0;-0.0} m{skippedEn}", $"노드 {nodes.Count}개를 {dy:+0.0;-0.0} m 옮겼습니다{skippedKo}");
         }
 
-        private void SmoothEntry(float strength)
+        /// <summary>선택한 교차로를 기반 높이맵(도로를 놓기 전의 지형)에 맞춘 평면에 붙인다.</summary>
+        private void FitToTerrain(float strength)
         {
             var edit = new NodeEdit(EntityManager);
             var nodes = EditableSelection(edit, 1);
@@ -416,13 +432,83 @@ namespace RoadTerrain
                 return;
             }
 
+            var frame = HeightmapAccess.GetFrame(m_Terrain);
+            int done = 0;
+            int limited = 0;
+            float steepest = 0f;
+            float largest = 0f;
+            string reason = string.Empty;
             foreach (var n in nodes)
             {
-                edit.SmoothEntry(n, strength);
+                if (!edit.IsFittableNode(n, out NodeSkip skip))
+                {
+                    reason = Describe(skip);
+                    Mod.log.Info($"{toolID}: 지형 붙이기 제외 {n.Index} ({skip})");
+                    continue;
+                }
+
+                float3 position = EntityManager.GetComponentData<Node>(n).m_Position;
+                float radius = edit.FitRadius(n);
+                if (!frame.TryGetRegion(position.xz - radius, position.xz + radius, out int x, out int y, out int w, out int h)
+                    || !HeightmapAccess.TryRead(m_Terrain, x, y, w, h, out ushort[] data)
+                    || !PlaneFit.TryFit(frame, x, y, w, h, data, position.xz, radius, out GroundPlane plane))
+                {
+                    reason = Mod.Text("could not read the terrain", "지형을 읽지 못했습니다");
+                    Mod.log.Warn($"{toolID}: 지형 붙이기 실패 {n.Index} (반경 {radius:0.0} m)");
+                    continue;
+                }
+
+                float2 gradient = plane.Gradient;
+                float slope = math.length(gradient);
+                float limit = edit.MaxSlope(n);
+                if (slope > limit)
+                {
+                    gradient *= limit / slope;
+                    limited++;
+                }
+
+                Mod.log.Info(
+                    $"{toolID}: 지형 붙이기 노드 {n.Index} 반경 {radius:0.0} m, 표본 {plane.Samples}, 지형 경사 {slope * 100f:0.0}% (제한 {(limit < float.MaxValue ? $"{limit * 100f:0}%" : "없음")}), " +
+                    $"오르막 방향({gradient.x:0.000},{gradient.y:0.000}), 평면 − 노드 높이 {plane.Height - position.y:+0.00;-0.00} m, 평면과 지형 최대 차 {plane.MaxResidual:0.00} m" +
+                    edit.DescribeFit(n, plane.Height, gradient));
+
+                largest = math.max(largest, edit.FitToPlane(n, plane.Height, gradient, strength));
+                steepest = math.max(steepest, math.length(gradient));
+                done++;
             }
 
-            Push(edit.Commit($"진입 다듬기 x{nodes.Count}"));
-            Note($"Smoothed the entry of {nodes.Count} node(s)", $"노드 {nodes.Count}개의 진입 구간을 다듬었습니다");
+            if (done == 0)
+            {
+                Note($"Nothing fitted: {reason}", $"붙이지 못했습니다: {reason}", true);
+                return;
+            }
+
+            var record = edit.Commit($"지형 붙이기 x{done}");
+            if (record == null)
+            {
+                Note(
+                    $"Nothing changed: already matches the terrain slope ({steepest * 100f:0.0}%)",
+                    $"바뀐 것이 없습니다. 이미 지형 경사({steepest * 100f:0.0}%)와 같습니다.");
+                return;
+            }
+
+            Push(record);
+            int skipped = m_Selected.Count - done;
+            string en = $"Fitted {done} node(s): slope {steepest * 100f:0.0}%, moved up to {largest:0.00} m";
+            string ko = $"노드 {done}개를 지형에 붙였습니다: 경사 {steepest * 100f:0.0}%, 최대 {largest:0.00} m 이동";
+            if (limited > 0)
+            {
+                en += " (limited to the road's maximum slope)";
+                ko += " (도로 최대 경사로 제한)";
+            }
+
+            if (skipped > 0)
+            {
+                en += $", {skipped} skipped";
+                ko += $", {skipped}개 제외";
+            }
+
+            Note(en, ko);
         }
 
         private void ConstantSlope()
@@ -441,7 +527,11 @@ namespace RoadTerrain
                 return;
             }
 
-            Push(edit.Commit($"일정 경사 도로 {edges}개"));
+            if (!Push(edit.Commit($"일정 경사 도로 {edges}개")))
+            {
+                return;
+            }
+
             Note($"Constant slope over {edges} road segment(s)", $"도로 {edges}개 구간을 일정한 경사로 맞췄습니다");
         }
 

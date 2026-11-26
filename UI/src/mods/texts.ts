@@ -25,7 +25,7 @@ export const T = {
     clear: ["Clear selection", "선택 비우기"],
     raise: ["Raise", "올리기"],
     lower: ["Lower", "내리기"],
-    smooth: ["Smooth entry", "진입 구간 다듬기"],
+    smooth: ["Fit to terrain slope", "지형 경사에 붙이기"],
     slope: ["Constant slope", "일정 경사"],
 
     settings: ["Settings", "설정"],
@@ -41,7 +41,7 @@ export const T = {
     fillOnly: ["Fill only", "채우기만"],
     surfaceOffset: ["Below road surface", "도로면 아래로"],
     heightStep: ["Height step", "높이 단계"],
-    smoothStrength: ["Smoothing strength", "다듬기 강도"],
+    smoothStrength: ["Slope fit strength", "경사 붙이기 강도"],
 };
 
 export type TextKey = keyof typeof T;

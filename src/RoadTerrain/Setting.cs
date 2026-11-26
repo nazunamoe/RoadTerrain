@@ -87,19 +87,20 @@ namespace RoadTerrain
         [SettingsUISection(kNodeTab, kNodeKeyGroup)]
         public ProxyBinding ToggleNodesBinding { get; set; }
 
-        [SettingsUIKeyboardBinding(BindingKeyboard.PageUp, kRaiseAction)]
+        // Ctrl을 붙인다: PageUp/PageDown은 Move It의 올리기·내리기 키라 습관이 겹친다.
+        [SettingsUIKeyboardBinding(BindingKeyboard.PageUp, kRaiseAction, ctrl: true)]
         [SettingsUISection(kNodeTab, kNodeKeyGroup)]
         public ProxyBinding RaiseBinding { get; set; }
 
-        [SettingsUIKeyboardBinding(BindingKeyboard.PageDown, kLowerAction)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.PageDown, kLowerAction, ctrl: true)]
         [SettingsUISection(kNodeTab, kNodeKeyGroup)]
         public ProxyBinding LowerBinding { get; set; }
 
-        [SettingsUIKeyboardBinding(BindingKeyboard.Home, kSmoothAction)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.Home, kSmoothAction, ctrl: true)]
         [SettingsUISection(kNodeTab, kNodeKeyGroup)]
         public ProxyBinding SmoothBinding { get; set; }
 
-        [SettingsUIKeyboardBinding(BindingKeyboard.End, kSlopeAction)]
+        [SettingsUIKeyboardBinding(BindingKeyboard.End, kSlopeAction, ctrl: true)]
         [SettingsUISection(kNodeTab, kNodeKeyGroup)]
         public ProxyBinding SlopeBinding { get; set; }
 
@@ -120,7 +121,10 @@ namespace RoadTerrain
         [SettingsUISection(kNodeTab, kEditGroup)]
         public float HeightStep { get; set; }
 
-        /// <summary>진입 구간 다듬기 강도. 1이면 노드에서 완전히 수평으로 출발한다.</summary>
+        /// <summary>
+        /// 지형 경사에 붙이기 강도. 1이면 도로가 지형 경사 그대로 교차로를 드나든다.
+        /// (이름의 "Smooth"는 저장된 설정 파일과 이어지도록 남겨 둔 것. SmoothBinding·kSmoothAction도 같다.)
+        /// </summary>
         [SettingsUISlider(min = 0.1f, max = 1f, step = 0.05f, unit = "floatSingleFraction")]
         [SettingsUISection(kNodeTab, kEditGroup)]
         public float SmoothStrength { get; set; }

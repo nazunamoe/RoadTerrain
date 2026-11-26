@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Text;
 using Colossal.Mathematics;
 using Game.Common;
 using Game.Net;
+using Game.Prefabs;
 using Game.Tools;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -18,6 +20,7 @@ namespace RoadTerrain
         NoRoad,
         OwnedRoad,
         ElevatedRoad,
+        FlatJunction,
     }
 
     /// <summary>
@@ -144,30 +147,156 @@ namespace RoadTerrain
         public void SetHeight(Entity node, float y) => Shift(node, y - GetNode(node).m_Position.y);
 
         /// <summary>
-        /// 노드 앞뒤 도로가 노드 높이에서 수평으로 출발하도록 가까운 제어점을 노드 높이 쪽으로 당긴다(strength 0~1).
-        /// 경사로가 수평 교차로로 들어가는 곳의 꺾임(턱)을 부드럽게 한다.
+        /// 지형에 붙일 수 있는 노드인지. 게임이 평평하게 만드는 교차로(NodeGeometry.m_Flatness: 회전교차로·건널목·고정 크기)는 뺀다.
         /// </summary>
-        public void SmoothEntry(Entity node, float strength)
+        public bool IsFittableNode(Entity node, out NodeSkip reason)
+        {
+            if (!IsEditableNode(node, out reason))
+            {
+                return false;
+            }
+
+            if (m_Manager.HasComponent<NodeGeometry>(node) && m_Manager.GetComponentData<NodeGeometry>(node).m_Flatness > 0.5f)
+            {
+                reason = NodeSkip.FlatJunction;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>지형 평면을 계산할 반경(m): 가장 넓은 연결 도로의 반폭 + 8, 최소 12.</summary>
+        public float FitRadius(Entity node)
+        {
+            float width = 0f;
+            foreach (var ce in m_Manager.GetBuffer<ConnectedEdge>(node))
+            {
+                if (m_Manager.HasComponent<Composition>(ce.m_Edge))
+                {
+                    var composition = m_Manager.GetComponentData<Composition>(ce.m_Edge).m_Edge;
+                    if (m_Manager.HasComponent<NetCompositionData>(composition))
+                    {
+                        width = math.max(width, m_Manager.GetComponentData<NetCompositionData>(composition).m_Width);
+                    }
+                }
+            }
+
+            return math.max(width * 0.5f + 8f, 12f);
+        }
+
+        /// <summary>연결 도로가 허용하는 최대 경사(m/m) 중 가장 작은 값. 값이 없으면 float.MaxValue.</summary>
+        public float MaxSlope(Entity node)
+        {
+            float limit = float.MaxValue;
+            foreach (var ce in m_Manager.GetBuffer<ConnectedEdge>(node))
+            {
+                if (!m_Manager.HasComponent<PrefabRef>(ce.m_Edge))
+                {
+                    continue;
+                }
+
+                var prefab = m_Manager.GetComponentData<PrefabRef>(ce.m_Edge).m_Prefab;
+                if (m_Manager.HasComponent<NetGeometryData>(prefab))
+                {
+                    float steepness = m_Manager.GetComponentData<NetGeometryData>(prefab).m_MaxSlopeSteepness;
+                    if (steepness > 0f)
+                    {
+                        limit = math.min(limit, steepness);
+                    }
+                }
+            }
+
+            return limit;
+        }
+
+        /// <summary>
+        /// 교차로를 지형 평면에 붙인다: 노드 높이를 height로 맞추고, 연결 도로의 노드 쪽 제어점을 평면 기울기에 맞춘다
+        /// (strength 1이면 평면 그대로, 낮으면 원래 도로 경사 쪽에 가깝게). 반대쪽 제어점은 그대로라 도로가 원래 높이로 이어진다.
+        /// 노드와 가까운 제어점 가운데 가장 크게 움직인 높이(m)를 돌려준다.
+        /// </summary>
+        public float FitToPlane(Entity node, float height, float2 gradient, float strength)
         {
             strength = math.saturate(strength);
+            float oldHeight = GetNode(node).m_Position.y;
+            SetHeight(node, height);
+            float largest = math.abs(height - oldHeight);
             foreach (var ce in m_Manager.GetBuffer<ConnectedEdge>(node))
             {
                 var edge = m_Manager.GetComponentData<Edge>(ce.m_Edge);
                 var c = GetCurve(ce.m_Edge);
                 var b = c.m_Bezier;
-                if (edge.m_Start == node)
+                var original = m_OriginalCurves[ce.m_Edge].m_Bezier;
+                if (edge.m_Start == node && math.distance(b.a.xz, b.b.xz) >= 0.1f)
                 {
-                    b.b.y = math.lerp(b.b.y, b.a.y, strength);
+                    float target = b.a.y + math.dot(gradient, b.b.xz - b.a.xz);
+                    b.b.y = math.lerp(b.b.y, target, strength);
+                    largest = math.max(largest, math.abs(b.b.y - original.b.y));
                 }
 
-                if (edge.m_End == node)
+                if (edge.m_End == node && math.distance(b.d.xz, b.c.xz) >= 0.1f)
                 {
-                    b.c.y = math.lerp(b.c.y, b.d.y, strength);
+                    float target = b.d.y + math.dot(gradient, b.c.xz - b.d.xz);
+                    b.c.y = math.lerp(b.c.y, target, strength);
+                    largest = math.max(largest, math.abs(b.c.y - original.c.y));
                 }
 
                 c.m_Bezier = b;
                 m_Curves[ce.m_Edge] = c;
             }
+
+            return largest;
+        }
+
+        /// <summary>
+        /// 진단 로그용: 지금 값과 평면 목표를 도로별로 적고, 게임의 T자 보정(m_Offset ≈ 0.5·(노드 높이 − 가까운 제어점의 거리 역수 가중 평균),
+        /// GeometrySystem.InitializeNodeGeometryJob)을 편집 전후로 어림한다. 편집하기 전에 부른다.
+        /// </summary>
+        public string DescribeFit(Entity node, float height, float2 gradient)
+        {
+            var position = m_Manager.GetComponentData<Node>(node).m_Position;
+            var text = new StringBuilder();
+            float2 before = 0f;
+            float2 after = 0f;
+            foreach (var ce in m_Manager.GetBuffer<ConnectedEdge>(node))
+            {
+                var edge = m_Manager.GetComponentData<Edge>(ce.m_Edge);
+                var bez = m_Manager.GetComponentData<Curve>(ce.m_Edge).m_Bezier;
+                for (int end = 0; end < 2; end++)
+                {
+                    if ((end == 0 ? edge.m_Start : edge.m_End) != node)
+                    {
+                        continue;
+                    }
+
+                    float3 near = end == 0 ? bez.a : bez.d;
+                    float3 control = end == 0 ? bez.b : bez.c;
+                    float distance = math.distance(near.xz, control.xz);
+                    if (distance < 0.1f)
+                    {
+                        continue;
+                    }
+
+                    float2 direction = (control.xz - near.xz) / distance;
+                    float now = (control.y - near.y) / distance;
+                    float target = math.dot(gradient, direction);
+                    before += new float2(control.y, 1f) / distance;
+                    after += new float2(height + target * distance, 1f) / distance;
+                    text.Append($" | 도로 {ce.m_Edge.Index} 방향({direction.x:0.00},{direction.y:0.00}) 경사 {now * 100f:0.0}% → {target * 100f:0.0}%");
+                }
+            }
+
+            if (before.y > 0f)
+            {
+                text.Append($" | 예상 m_Offset {0.5f * (position.y - before.x / before.y):0.00} → {0.5f * (height - after.x / after.y):0.00}");
+            }
+
+            if (m_Manager.HasComponent<NodeGeometry>(node))
+            {
+                var g = m_Manager.GetComponentData<NodeGeometry>(node);
+                text.Append($" | 게임 값 m_Position {g.m_Position:0.00}, m_Offset {g.m_Offset:0.00}");
+            }
+
+            return text.ToString();
         }
 
         /// <summary>
@@ -301,14 +430,14 @@ namespace RoadTerrain
         /// <summary>바꾼 값을 실제 엔티티에 쓰고 Updated를 붙인다. 되돌리기 기록을 돌려준다(바뀐 게 없으면 null).</summary>
         public EditRecord Commit(string label)
         {
-            if (m_Nodes.Count == 0 && m_Curves.Count == 0)
-            {
-                return null;
-            }
-
             var record = new EditRecord { Label = label };
             foreach (var kv in m_Nodes)
             {
+                if (!Differs(kv.Value.m_Position, m_OriginalNodes[kv.Key].m_Position))
+                {
+                    continue;
+                }
+
                 record.Nodes.Add((kv.Key, m_OriginalNodes[kv.Key]));
                 m_Manager.SetComponentData(kv.Key, kv.Value);
                 MarkUpdated(kv.Key);
@@ -317,6 +446,12 @@ namespace RoadTerrain
             foreach (var kv in m_Curves)
             {
                 var c = kv.Value;
+                var old = m_OriginalCurves[kv.Key].m_Bezier;
+                if (!Differs(c.m_Bezier.a, old.a) && !Differs(c.m_Bezier.b, old.b) && !Differs(c.m_Bezier.c, old.c) && !Differs(c.m_Bezier.d, old.d))
+                {
+                    continue;
+                }
+
                 c.m_Length = MathUtils.Length(c.m_Bezier);
                 record.Curves.Add((kv.Key, m_OriginalCurves[kv.Key]));
                 m_Manager.SetComponentData(kv.Key, c);
@@ -329,8 +464,11 @@ namespace RoadTerrain
                 }
             }
 
-            return record;
+            return record.Nodes.Count == 0 && record.Curves.Count == 0 ? null : record;
         }
+
+        /// <summary>1 mm보다 크게 달라졌는지. 그보다 작은 차이는 반올림 오차로 본다.</summary>
+        private static bool Differs(float3 a, float3 b) => math.cmax(math.abs(a - b)) > 0.001f;
 
         /// <summary>Commit 없이 버린다.</summary>
         public void Discard()

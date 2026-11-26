@@ -3,11 +3,13 @@
 Cities: Skylines II용 모드. 게임 내 패널 하나에 두 가지 도구가 있다.
 
 - **지형 맞춤**: 도로 주변 지형을 도로 높이에 맞춰 경사지에서 지형이 비쳐 보이는 문제를 줄인다.
-- **노드 높이**: 노드 높이를 올리고 내리고, 진입 구간을 다듬고, 노드 사이 경사를 일정하게 맞춘다.
+- **노드 높이**: 노드 높이를 올리고 내리고, 교차로를 지형 경사에 붙이고, 노드 사이 경사를 일정하게 맞춘다.
+
+경사지에서는 교차로를 먼저 지형 경사에 붙이고, 그다음에 지형 맞춤을 적용한다(지형 맞춤은 원래 지형을 바꾸므로 순서가 바뀌면 붙일 경사가 사라진다).
 
 ## 쓰는 법
 게임 화면 왼쪽 위의 지형 높이 아이콘 버튼을 누르면 패널이 열린다. 탭에서 도구를 고르고, 도로나 노드를 클릭해 고른 뒤 패널의 버튼을 누른다.
-단축키(옵션 > 모드 > Road Terrain에서 변경): 지형 맞춤 Ctrl+Shift+T, 적용 Enter, 되돌리기 Shift+Z / 노드 높이 Ctrl+Shift+N, 올리기·내리기 PageUp·PageDown, 진입 다듬기 Home, 일정 경사 End, 되돌리기 Shift+X.
+단축키(옵션 > 모드 > Road Terrain에서 변경): 지형 맞춤 Ctrl+Shift+T, 적용 Enter, 되돌리기 Shift+Z / 노드 높이 Ctrl+Shift+N, 올리기·내리기 Ctrl+PageUp·Ctrl+PageDown, 지형 경사에 붙이기 Ctrl+Home, 일정 경사 Ctrl+End, 되돌리기 Shift+X.
 
 ## 구조
 - `src/RoadTerrain`: 모드 본체. 도구 두 개(`ConformTool`, `NodeTool`), 패널 연결(`PanelUISystem`), 설정.
