@@ -57,8 +57,8 @@ export const T = {
     smoothStrength: ["Slope fit strength", "경사 붙이기 강도"],
     tiltReach: ["Tilt reach", "기울임 범위"],
     tiltReachNote: [
-        "Relative to each road's length: 100% fades out over half the road, lower values nearer the junction. Press Tilt again to apply.",
-        "도로 길이에 비례합니다. 100%는 도로 절반에 걸쳐 풀리고, 낮출수록 교차로 가까이에서 풀립니다. 바꾼 뒤 기울이기를 다시 누르세요.",
+        "Relative to each road's length: 100% fades out over half the road, 200% over the whole road up to the next node. Press Tilt again to apply.",
+        "도로 길이에 비례합니다. 100%는 도로 절반, 200%는 다음 노드까지 도로 전체에 걸쳐 풀립니다. 바꾼 뒤 기울이기를 다시 누르세요.",
     ],
 };
 

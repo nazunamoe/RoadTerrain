@@ -1,8 +1,11 @@
 using Colossal.IO.AssetDatabase;
+using Game;
 using Game.Input;
 using Game.Modding;
+using Game.SceneFlow;
 using Game.Settings;
 using TerrainCore;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace RoadTerrain
@@ -134,10 +137,22 @@ namespace RoadTerrain
         [SettingsUISection(kNodeTab, kEditGroup)]
         public float SmoothStrength { get; set; }
 
-        /// <summary>통째로 기울이기(시험)가 연결 도로로 이어지는 범위(%). 100이면 교차로 쪽 절반에 걸쳐 풀린다.</summary>
-        [SettingsUISlider(min = 0, max = 100, step = 25, unit = "percentage")]
+        /// <summary>통째로 기울이기(시험)가 연결 도로로 이어지는 범위(%). 100이면 교차로 쪽 절반, 200이면 도로 전체에 걸쳐 풀린다.</summary>
+        [SettingsUISlider(min = 0, max = 200, step = 25, unit = "percentage")]
         [SettingsUISection(kNodeTab, kEditGroup)]
         public int TiltReach { get; set; }
+
+        /// <summary>이번에 불러온 뒤 기울인 교차로를 모두 푼다. 세이브를 배포하거나 모드 없이 열기 전에 쓴다.</summary>
+        [SettingsUIButton]
+        [SettingsUIConfirmation]
+        [SettingsUIDisableByCondition(typeof(Setting), nameof(NotInGame))]
+        [SettingsUISection(kNodeTab, kEditGroup)]
+        public bool UntiltAll
+        {
+            set => World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<TiltResetSystem>()?.Request();
+        }
+
+        public static bool NotInGame() => GameManager.instance == null || GameManager.instance.gameMode != GameMode.Game;
 
         // ---- 패널에서 바꿀 때: 설정 화면의 범위·단계에 맞춰 자른다 ----
 
@@ -153,7 +168,7 @@ namespace RoadTerrain
 
         public void SetSmoothStrength(float v) => SmoothStrength = Snap(v, 0.1f, 1f, 0.05f);
 
-        public void SetTiltReach(float v) => TiltReach = (int)Snap(v, 0f, 100f, 25f);
+        public void SetTiltReach(float v) => TiltReach = (int)Snap(v, 0f, 200f, 25f);
 
         private static float Snap(float v, float min, float max, float step) => math.clamp(math.round(v / step) * step, min, max);
 

@@ -40,6 +40,8 @@ namespace RoadTerrain
             updateSystem.UpdateAt<PanelUISystem>(SystemUpdatePhase.UIUpdate);
             // 게임의 도로 형상 계산 바로 뒤(차선 계산 앞)에서 기울인 교차로의 높이를 다시 쓴다.
             updateSystem.UpdateAfter<JunctionTiltSystem, Game.Net.GeometrySystem>(SystemUpdatePhase.Modification4);
+            // 설정의 `모든 기울임 풀기`는 형상 계산보다 앞에서 처리한다.
+            updateSystem.UpdateAt<TiltResetSystem>(SystemUpdatePhase.Modification1);
         }
 
         public void OnDispose()
