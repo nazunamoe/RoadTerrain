@@ -41,6 +41,13 @@ export const T = {
     smoothShape: ["Smooth", "완만"],
     linearShape: ["Linear", "직선"],
     steepShape: ["Steep", "급경사"],
+    angleShape: ["Angle", "각도"],
+    slopeAngle: ["Slope angle", "비탈 각도"],
+    maxWidth: ["Max width", "최대 폭"],
+    angleNote: [
+        "The width follows the height difference. A tall slope needs a larger max width.",
+        "비탈 폭은 높이 차에 따라 정해집니다. 높은 비탈은 최대 폭을 키워야 합니다.",
+    ],
     cutFill: ["Cut / fill", "깎기 / 채우기"],
     both: ["Both", "둘 다"],
     cutOnly: ["Cut only", "깎기만"],

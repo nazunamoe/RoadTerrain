@@ -65,13 +65,18 @@ namespace RoadTerrain
         [SettingsUISection(kTerrainTab, kShapeGroup)]
         public float Margin { get; set; }
 
-        /// <summary>그 바깥으로 원래 지형과 이어주는 폭(m).</summary>
+        /// <summary>그 바깥으로 원래 지형과 이어주는 폭(m). 비탈 모양이 각도면 최대 폭.</summary>
         [SettingsUISlider(min = 0, max = 60, step = 1f, unit = "floatSingleFraction")]
         [SettingsUISection(kTerrainTab, kShapeGroup)]
         public float Falloff { get; set; }
 
         [SettingsUISection(kTerrainTab, kShapeGroup)]
         public SlopeShape Shape { get; set; }
+
+        /// <summary>비탈면 각도(도). 비탈 모양이 각도일 때만 쓴다.</summary>
+        [SettingsUISlider(min = 5, max = 60, step = 5, unit = "integer")]
+        [SettingsUISection(kTerrainTab, kShapeGroup)]
+        public int SlopeAngle { get; set; }
 
         [SettingsUISection(kTerrainTab, kShapeGroup)]
         public CutFillMode Mode { get; set; }
@@ -140,6 +145,8 @@ namespace RoadTerrain
 
         public void SetFalloff(float v) => Falloff = Snap(v, 0f, 60f, 1f);
 
+        public void SetSlopeAngle(float v) => SlopeAngle = (int)Snap(v, 5f, 60f, 5f);
+
         public void SetSurfaceOffset(float v) => SurfaceOffset = Snap(v, 0f, 1f, 0.05f);
 
         public void SetHeightStep(float v) => HeightStep = Snap(v, 0.1f, 5f, 0.1f);
@@ -156,6 +163,7 @@ namespace RoadTerrain
             Falloff = Falloff,
             SurfaceOffset = SurfaceOffset,
             Shape = Shape,
+            Angle = SlopeAngle,
             Mode = Mode,
         };
 
@@ -166,6 +174,7 @@ namespace RoadTerrain
             Falloff = d.Falloff;
             SurfaceOffset = d.SurfaceOffset;
             Shape = d.Shape;
+            SlopeAngle = (int)d.Angle;
             Mode = d.Mode;
             HeightStep = 0.5f;
             SmoothStrength = 1f;

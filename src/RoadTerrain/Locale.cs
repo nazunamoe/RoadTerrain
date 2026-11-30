@@ -48,11 +48,13 @@ namespace RoadTerrain
             Key(Setting.kConformUndoAction, "Undo conform", "지형 맞춤 되돌리기");
 
             Opt(nameof(Setting.Margin), "Flat margin (m)", "Terrain this far beyond the road edge is set exactly to the road height.", "평평한 여유 폭 (m)", "도로 가장자리 바깥으로 이만큼은 지형을 도로 높이에 그대로 맞춥니다.");
-            Opt(nameof(Setting.Falloff), "Blend width (m)", "Beyond the flat margin, the terrain blends back to the original over this distance.", "이어주는 폭 (m)", "평평한 여유 폭 바깥으로, 이 거리에 걸쳐 원래 지형과 부드럽게 이어줍니다.");
-            Opt(nameof(Setting.Shape), "Slope shape", "Smooth: eased curve. Linear: straight ramp. Steep: half the blend width.", "비탈 모양", "완만: 부드러운 곡선. 직선: 곧은 비탈. 급경사: 이어주는 폭을 절반으로 줄입니다.");
+            Opt(nameof(Setting.Falloff), "Blend width (m)", "Beyond the flat margin, the terrain blends back to the original over this distance. With the Angle shape this is the maximum slope width.", "이어주는 폭 (m)", "평평한 여유 폭 바깥으로, 이 거리에 걸쳐 원래 지형과 부드럽게 이어줍니다. 비탈 모양이 각도면 비탈의 최대 폭입니다.");
+            Opt(nameof(Setting.Shape), "Slope shape", "Smooth: eased curve. Linear: straight ramp. Steep: half the blend width. Angle: a slope face at a set angle.", "비탈 모양", "완만: 부드러운 곡선. 직선: 곧은 비탈. 급경사: 이어주는 폭을 절반으로 줄입니다. 각도: 정한 각도의 비탈면을 만듭니다.");
             d[s.GetEnumValueLocaleID(SlopeShape.Smooth)] = ko ? "완만" : "Smooth";
             d[s.GetEnumValueLocaleID(SlopeShape.Linear)] = ko ? "직선" : "Linear";
             d[s.GetEnumValueLocaleID(SlopeShape.Steep)] = ko ? "급경사" : "Steep";
+            d[s.GetEnumValueLocaleID(SlopeShape.Angle)] = ko ? "각도" : "Angle";
+            Opt(nameof(Setting.SlopeAngle), "Slope angle (degrees)", "Used by the Angle shape. The slope width follows the height difference, up to the blend width.", "비탈 각도 (도)", "비탈 모양이 각도일 때 씁니다. 비탈 폭은 높이 차에 따라 정해지며 이어주는 폭을 넘지 않습니다.");
             Opt(nameof(Setting.Mode), "Cut / fill", "Both: dig and fill. Cut only: only lower terrain. Fill only: only raise terrain.", "깎기 / 채우기", "둘 다: 깎고 채웁니다. 깎기만: 지형을 낮추기만 합니다. 채우기만: 지형을 높이기만 합니다.");
             d[s.GetEnumValueLocaleID(CutFillMode.Both)] = ko ? "둘 다" : "Both";
             d[s.GetEnumValueLocaleID(CutFillMode.CutOnly)] = ko ? "깎기만" : "Cut only";

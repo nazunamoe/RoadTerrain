@@ -65,6 +65,7 @@ namespace RoadTerrain
 
             AddBinding(new TriggerBinding<float>(kGroup, "setMargin", v => Edit(o => o.SetMargin(v))));
             AddBinding(new TriggerBinding<float>(kGroup, "setFalloff", v => Edit(o => o.SetFalloff(v))));
+            AddBinding(new TriggerBinding<float>(kGroup, "setSlopeAngle", v => Edit(o => o.SetSlopeAngle(v))));
             AddBinding(new TriggerBinding<float>(kGroup, "setSurfaceOffset", v => Edit(o => o.SetSurfaceOffset(v))));
             AddBinding(new TriggerBinding<int>(kGroup, "setShape", v => Edit(o =>
             {
@@ -185,6 +186,7 @@ namespace RoadTerrain
             Number(json, "falloff", o.Falloff);
             Number(json, "surfaceOffset", o.SurfaceOffset);
             Number(json, "shape", (int)o.Shape);
+            Number(json, "slopeAngle", o.SlopeAngle);
             Number(json, "cutFill", (int)o.Mode);
             Number(json, "heightStep", o.HeightStep);
             Number(json, "smoothStrength", o.SmoothStrength);

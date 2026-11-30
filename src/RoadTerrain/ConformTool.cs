@@ -345,7 +345,7 @@ namespace RoadTerrain
 
             // 되돌리기용 조각은 쓰기 전에 기반 높이맵에서 떠 둔다(cascade가 아님).
             var snapshot = HeightSnapshot.Capture(m_Terrain, x, y, w, h, $"{paths.Count}개 도로");
-            int changed = Conformer.Apply(frame, x, y, w, h, data, paths, p);
+            int changed = Conformer.Apply(frame, x, y, w, h, data, paths, p, out int unfinished);
             if (changed == 0)
             {
                 snapshot.Dispose();
@@ -355,10 +355,13 @@ namespace RoadTerrain
 
             m_Undo.Push(snapshot);
             HeightmapAccess.Write(m_Terrain, m_Water, frame, x, y, w, h, data);
-            Mod.log.Info($"{toolID}: 영역 {w}x{h} 텍셀, 바뀐 텍셀 {changed}, 되돌리기 {m_Undo.Count}개");
+            string shape = p.Shape == SlopeShape.Angle ? $"각도 {p.Angle}°, 최대 폭 {p.Falloff} m, 덜 내려온 텍셀 {unfinished}" : $"{p.Shape}, 이어주는 폭 {p.Falloff} m";
+            Mod.log.Info($"{toolID}: 영역 {w}x{h} 텍셀, 바뀐 텍셀 {changed}, 여유 폭 {p.Margin} m, {shape}, 되돌리기 {m_Undo.Count}개");
             string skippedEn = skipped > 0 ? $", {skipped} skipped ({reason})" : string.Empty;
             string skippedKo = skipped > 0 ? $", {skipped}개 제외({reason})" : string.Empty;
-            Note($"Terrain fitted around {paths.Count} road(s){skippedEn}", $"도로 {paths.Count}개 주변 지형을 맞췄습니다{skippedKo}");
+            string cutEn = unfinished > 0 ? ". The slope did not reach the ground within the max width: undo, then raise the max width or the angle" : string.Empty;
+            string cutKo = unfinished > 0 ? ". 최대 폭 안에서 비탈이 지형에 닿지 못해 끝에 단차가 있습니다. 되돌린 뒤 최대 폭이나 각도를 키우세요" : string.Empty;
+            Note($"Terrain fitted around {paths.Count} road(s){skippedEn}{cutEn}", $"도로 {paths.Count}개 주변 지형을 맞췄습니다{skippedKo}{cutKo}", unfinished > 0);
             m_Selected.Clear();
         }
 

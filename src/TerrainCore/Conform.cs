@@ -17,6 +17,8 @@ namespace TerrainCore
         Linear = 1,
         /// <summary>전환 구간을 절반으로 줄인 급경사.</summary>
         Steep = 2,
+        /// <summary>정한 각도의 비탈면. 높이 차에 따라 폭이 달라지고 원래 지형과 만나는 곳에서 끝난다.</summary>
+        Angle = 3,
     }
 
     /// <summary>깎기/채우기 허용 범위.</summary>
@@ -31,8 +33,10 @@ namespace TerrainCore
     {
         /// <summary>도로 가장자리 바깥으로 지형을 도로 높이에 완전히 맞추는 폭(m).</summary>
         public float Margin;
-        /// <summary>그 바깥으로 원래 지형과 부드럽게 이어주는 폭(m).</summary>
+        /// <summary>그 바깥으로 원래 지형과 부드럽게 이어주는 폭(m). <see cref="SlopeShape.Angle"/>에서는 비탈의 최대 폭.</summary>
         public float Falloff;
+        /// <summary>비탈면의 각도(도). <see cref="SlopeShape.Angle"/>에서만 쓴다.</summary>
+        public float Angle;
         /// <summary>기반 높이맵을 도로면보다 낮춰 두는 양(m). 덧그리기(cascade)가 최종 가장자리를 정하게 하려는 값. TODO(검증 필요): 적정값은 인게임에서 확인.</summary>
         public float SurfaceOffset;
         public SlopeShape Shape;
@@ -42,6 +46,7 @@ namespace TerrainCore
         {
             Margin = 1f,
             Falloff = 12f,
+            Angle = 35f,
             SurfaceOffset = 0.2f,
             Shape = SlopeShape.Smooth,
             Mode = CutFillMode.Both,
@@ -123,14 +128,23 @@ namespace TerrainCore
             return any;
         }
 
+        /// <summary>각도 비탈이 최대 폭 끝에서 원래 지형과 이만큼(m) 넘게 어긋나면 "다 내려오지 못함"으로 센다.</summary>
+        private const float kUnfinishedStep = 0.5f;
+
         /// <summary>
         /// 텍셀 영역 data(행 우선, 폭 w)에 경로들을 맞춘 높이를 써 넣는다. 바뀐 텍셀 수를 돌려준다.
         /// 각 텍셀은 가장 가까운(도로 가장자리 기준) 경로 지점의 도로면 높이를 목표로 삼는다.
+        /// unfinished: <see cref="SlopeShape.Angle"/>에서 최대 폭 안에 원래 지형과 만나지 못해 끝에 단차가 남는 텍셀 수.
         /// </summary>
-        public static int Apply(in HeightFrame frame, int x0, int y0, int w, int h, ushort[] data, IReadOnlyList<PathSample[]> paths, in ConformParams p)
+        public static int Apply(in HeightFrame frame, int x0, int y0, int w, int h, ushort[] data, IReadOnlyList<PathSample[]> paths, in ConformParams p, out int unfinished)
         {
             int changed = 0;
+            unfinished = 0;
             float reach = p.Margin + math.max(p.Falloff, 0f);
+            bool byAngle = p.Shape == SlopeShape.Angle;
+            // 가로 1 m당 높이 변화
+            float grade = byAngle ? math.tan(math.radians(math.clamp(p.Angle, 1f, 89f))) : 0f;
+            float edgeBand = math.cmax(frame.TexelSize);
             for (int ty = 0; ty < h; ty++)
             {
                 for (int tx = 0; tx < w; tx++)
@@ -141,16 +155,28 @@ namespace TerrainCore
                         continue;
                     }
 
-                    float weight = Weight(edgeDist, p);
-                    if (weight <= 0f)
-                    {
-                        continue;
-                    }
-
                     int index = ty * w + tx;
                     float old = frame.Decode(data[index]);
                     float target = roadY - p.SurfaceOffset;
-                    float next = math.lerp(old, target, weight);
+                    float next;
+                    if (byAngle)
+                    {
+                        // 비탈면보다 바깥(도로 높이에서 더 먼 쪽)에 있는 지형만 비탈면까지 당긴다.
+                        // 원래 지형이 비탈면 안쪽이면 그대로라서, 비탈은 지형과 만나는 곳에서 끝난다.
+                        float spread = math.max(edgeDist - p.Margin, 0f) * grade;
+                        next = target + math.clamp(old - target, -spread, spread);
+                    }
+                    else
+                    {
+                        float weight = Weight(edgeDist, p);
+                        if (weight <= 0f)
+                        {
+                            continue;
+                        }
+
+                        next = math.lerp(old, target, weight);
+                    }
+
                     if (p.Mode == CutFillMode.CutOnly)
                     {
                         next = math.min(old, next);
@@ -158,6 +184,12 @@ namespace TerrainCore
                     else if (p.Mode == CutFillMode.FillOnly)
                     {
                         next = math.max(old, next);
+                    }
+
+                    // 최대 폭까지 비탈을 더 이어도 남는 차이
+                    if (byAngle && edgeDist >= reach - edgeBand && math.abs(next - old) - (reach - edgeDist) * grade > kUnfinishedStep)
+                    {
+                        unfinished++;
                     }
 
                     ushort encoded = frame.Encode(next);
@@ -172,7 +204,7 @@ namespace TerrainCore
             return changed;
         }
 
-        /// <summary>도로 가장자리에서 바깥으로 e만큼 떨어진 지점의 맞춤 가중치(0~1).</summary>
+        /// <summary>도로 가장자리에서 바깥으로 e만큼 떨어진 지점의 맞춤 가중치(0~1). <see cref="SlopeShape.Angle"/>은 가중치를 쓰지 않는다.</summary>
         public static float Weight(float edgeDist, in ConformParams p)
         {
             if (edgeDist <= p.Margin)

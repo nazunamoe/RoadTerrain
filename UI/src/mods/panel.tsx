@@ -10,6 +10,8 @@ const PANEL_WIDTH = 360;
 const BODY_MAX = 620;
 const POS_KEY = "roadTerrain.panelPos";
 const DEFAULT_POS = { x: 12, y: 120 };
+/** TerrainCore.SlopeShape.Angle */
+const SHAPE_ANGLE = 3;
 
 type Tr = (key: TextKey) => string;
 
@@ -85,11 +87,12 @@ function NodeActions({ state, t }: { state: PanelState; t: Tr }) {
 }
 
 function ConformSettings({ state, t }: { state: PanelState; t: Tr }) {
+    const byAngle = state.shape === SHAPE_ANGLE;
     return (
         <div className={styles.card}>
             <div className={styles.heading}>{t("settings")}</div>
             <Stepper label={t("margin")} value={state.margin} unit="m" step={0.5} onChange={actions.setMargin} />
-            <Stepper label={t("falloff")} value={state.falloff} unit="m" step={1} onChange={actions.setFalloff} />
+            <Stepper label={t(byAngle ? "maxWidth" : "falloff")} value={state.falloff} unit="m" step={1} onChange={actions.setFalloff} />
             <Stepper label={t("surfaceOffset")} value={state.surfaceOffset} unit="m" step={0.05} onChange={actions.setSurfaceOffset} />
             <div className={styles.label}>{t("shape")}</div>
             <Segmented
@@ -100,8 +103,15 @@ function ConformSettings({ state, t }: { state: PanelState; t: Tr }) {
                     { value: 0, label: t("smoothShape") },
                     { value: 1, label: t("linearShape") },
                     { value: 2, label: t("steepShape") },
+                    { value: SHAPE_ANGLE, label: t("angleShape") },
                 ]}
             />
+            {byAngle && (
+                <>
+                    <Stepper label={t("slopeAngle")} value={state.slopeAngle} unit="°" step={5} onChange={actions.setSlopeAngle} />
+                    <div className={styles.help}>{t("angleNote")}</div>
+                </>
+            )}
             <div className={styles.label}>{t("cutFill")}</div>
             <Segmented
                 value={state.cutFill}

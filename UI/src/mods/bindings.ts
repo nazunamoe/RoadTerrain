@@ -23,6 +23,7 @@ export interface PanelState {
     falloff: number;
     surfaceOffset: number;
     shape: number;
+    slopeAngle: number;
     cutFill: number;
     heightStep: number;
     smoothStrength: number;
@@ -44,6 +45,7 @@ const EMPTY: PanelState = {
     falloff: 0,
     surfaceOffset: 0,
     shape: 0,
+    slopeAngle: 35,
     cutFill: 0,
     heightStep: 0.5,
     smoothStrength: 1,
@@ -80,6 +82,7 @@ export const actions = {
     setFalloff: send("setFalloff"),
     setSurfaceOffset: send("setSurfaceOffset"),
     setShape: send("setShape"),
+    setSlopeAngle: send("setSlopeAngle"),
     setCutFill: send("setCutFill"),
     setHeightStep: send("setHeightStep"),
     setSmoothStrength: send("setSmoothStrength"),
