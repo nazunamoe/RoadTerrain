@@ -129,6 +129,11 @@ namespace RoadTerrain
         [SettingsUISection(kNodeTab, kEditGroup)]
         public float SmoothStrength { get; set; }
 
+        /// <summary>통째로 기울이기(시험)가 연결 도로로 이어지는 범위(%). 100이면 교차로 쪽 절반에 걸쳐 풀린다.</summary>
+        [SettingsUISlider(min = 0, max = 100, step = 25, unit = "percentage")]
+        [SettingsUISection(kNodeTab, kEditGroup)]
+        public int TiltReach { get; set; }
+
         // ---- 패널에서 바꿀 때: 설정 화면의 범위·단계에 맞춰 자른다 ----
 
         public void SetMargin(float v) => Margin = Snap(v, 0f, 10f, 0.5f);
@@ -140,6 +145,8 @@ namespace RoadTerrain
         public void SetHeightStep(float v) => HeightStep = Snap(v, 0.1f, 5f, 0.1f);
 
         public void SetSmoothStrength(float v) => SmoothStrength = Snap(v, 0.1f, 1f, 0.05f);
+
+        public void SetTiltReach(float v) => TiltReach = (int)Snap(v, 0f, 100f, 25f);
 
         private static float Snap(float v, float min, float max, float step) => math.clamp(math.round(v / step) * step, min, max);
 
@@ -162,6 +169,7 @@ namespace RoadTerrain
             Mode = d.Mode;
             HeightStep = 0.5f;
             SmoothStrength = 1f;
+            TiltReach = 100;
         }
     }
 }

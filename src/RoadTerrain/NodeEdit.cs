@@ -550,6 +550,6 @@ namespace RoadTerrain
         public readonly List<(Entity, Node)> Nodes = new List<(Entity, Node)>();
         public readonly List<(Entity, Curve)> Curves = new List<(Entity, Curve)>();
         /// <summary>교차로 기울임(시험)의 바꾸기 전 상태: had가 false면 기울이지 않은 상태였다.</summary>
-        public readonly List<(Entity node, bool had, float2 gradient)> Tilts = new List<(Entity node, bool had, float2 gradient)>();
+        public readonly List<(Entity node, bool had, JunctionTilt tilt)> Tilts = new List<(Entity node, bool had, JunctionTilt tilt)>();
     }
 }

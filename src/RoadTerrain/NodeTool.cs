@@ -161,13 +161,13 @@ namespace RoadTerrain
 
             if (Take(ref m_SmoothRequested) | Pressed(m_SmoothKey))
             {
-                FitToTerrain(options.SmoothStrength, false);
+                FitToTerrain(options.SmoothStrength, null);
             }
 
             if (Take(ref m_TiltRequested))
             {
                 // 통째로 기울일 때는 도로의 진입 경사도 평면에 그대로 맞춘다(강도 설정을 쓰지 않는다).
-                FitToTerrain(1f, true);
+                FitToTerrain(1f, options.TiltReach / 100f);
             }
 
             if (Take(ref m_UntiltRequested))
@@ -441,10 +441,12 @@ namespace RoadTerrain
 
         /// <summary>
         /// 선택한 교차로를 기반 높이맵(도로를 놓기 전의 지형)에 맞춘 평면에 붙인다.
-        /// tilt가 true면(시험) 저장 데이터를 맞춘 뒤 교차로 형상도 폭 방향까지 그 평면으로 기울인다.
+        /// tiltReach가 있으면(시험) 저장 데이터를 맞춘 뒤 교차로 형상도 폭 방향까지 그 평면으로 기울이고,
+        /// 그 값(0~1)만큼의 범위로 연결 도로에 이어 준다.
         /// </summary>
-        private void FitToTerrain(float strength, bool tilt)
+        private void FitToTerrain(float strength, float? tiltReach)
         {
+            bool tilt = tiltReach.HasValue;
             var edit = new NodeEdit(EntityManager);
             var nodes = EditableSelection(edit, 1);
             if (nodes == null)
@@ -510,15 +512,16 @@ namespace RoadTerrain
             {
                 foreach (var (n, gradient) in tilts)
                 {
-                    bool had = m_Tilt.TryGet(n, out float2 previous);
-                    if (had && math.distance(previous, gradient) < 0.0005f)
+                    var wanted = new JunctionTilt { Gradient = gradient, Reach = tiltReach.Value };
+                    bool had = m_Tilt.TryGet(n, out JunctionTilt previous);
+                    if (had && previous.Same(wanted))
                     {
                         continue;
                     }
 
                     record = record ?? new EditRecord { Label = $"통째로 기울이기 x{done}" };
                     record.Tilts.Add((n, had, previous));
-                    m_Tilt.Set(n, gradient);
+                    m_Tilt.Set(n, wanted);
                     edit.Touch(n);
                 }
             }
@@ -535,10 +538,10 @@ namespace RoadTerrain
             int skipped = m_Selected.Count - done;
             // 교차로 높이 변화와 진입 경사의 이동은 크기가 많이 다르므로, 먼 제어점 값임을 알 수 있게 적는다.
             string en = tilt
-                ? $"Tilted {done} junction(s) at {steepest * 100f:0.0}% (test: not saved, gone after reload)"
+                ? $"Tilted {done} junction(s) at {steepest * 100f:0.0}%, reach {tiltReach.Value * 100f:0}% (test: not saved, gone after reload)"
                 : $"Fitted {done} node(s): slope {steepest * 100f:0.0}%, road shape moved up to {largest:0.00} m (away from the junction)";
             string ko = tilt
-                ? $"교차로 {done}개를 {steepest * 100f:0.0}%로 통째로 기울였습니다 (시험: 저장되지 않아 다시 불러오면 풀립니다)"
+                ? $"교차로 {done}개를 {steepest * 100f:0.0}%로 통째로 기울였습니다, 범위 {tiltReach.Value * 100f:0}% (시험: 저장되지 않아 다시 불러오면 풀립니다)"
                 : $"노드 {done}개를 지형에 붙였습니다: 경사 {steepest * 100f:0.0}%, 도로 모양 기준점 최대 {largest:0.00} m 이동(교차로에서 떨어진 곳)";
             if (limited > 0)
             {
@@ -571,9 +574,9 @@ namespace RoadTerrain
             var record = new EditRecord { Label = "기울임 풀기" };
             foreach (var n in m_Selected)
             {
-                if (m_Tilt.TryGet(n, out float2 gradient))
+                if (m_Tilt.TryGet(n, out JunctionTilt current))
                 {
-                    record.Tilts.Add((n, true, gradient));
+                    record.Tilts.Add((n, true, current));
                     m_Tilt.Remove(n);
                 }
 
@@ -627,11 +630,11 @@ namespace RoadTerrain
             m_History.RemoveAt(m_History.Count - 1);
             var edit = new NodeEdit(EntityManager);
             edit.Undo(record);
-            foreach (var (node, had, gradient) in record.Tilts)
+            foreach (var (node, had, previous) in record.Tilts)
             {
                 if (had)
                 {
-                    m_Tilt.Set(node, gradient);
+                    m_Tilt.Set(node, previous);
                 }
                 else
                 {

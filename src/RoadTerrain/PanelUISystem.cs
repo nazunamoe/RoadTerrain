@@ -82,6 +82,7 @@ namespace RoadTerrain
             })));
             AddBinding(new TriggerBinding<float>(kGroup, "setHeightStep", v => Edit(o => o.SetHeightStep(v))));
             AddBinding(new TriggerBinding<float>(kGroup, "setSmoothStrength", v => Edit(o => o.SetSmoothStrength(v))));
+            AddBinding(new TriggerBinding<float>(kGroup, "setTiltReach", v => Edit(o => o.SetTiltReach(v))));
         }
 
         private PanelTool ActiveTool => m_Conform.IsActive ? m_Conform : m_Nodes.IsActive ? (PanelTool)m_Nodes : null;
@@ -187,6 +188,7 @@ namespace RoadTerrain
             Number(json, "cutFill", (int)o.Mode);
             Number(json, "heightStep", o.HeightStep);
             Number(json, "smoothStrength", o.SmoothStrength);
+            Number(json, "tiltReach", o.TiltReach);
             json.Length--; // 마지막 쉼표
             return json.Append('}').ToString();
         }

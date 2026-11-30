@@ -123,6 +123,8 @@ function NodeSettings({ state, t }: { state: PanelState; t: Tr }) {
             <div className={styles.heading}>{t("settings")}</div>
             <Stepper label={t("heightStep")} value={state.heightStep} unit="m" step={0.1} onChange={actions.setHeightStep} />
             <Stepper label={t("smoothStrength")} value={state.smoothStrength} unit="" step={0.05} onChange={actions.setSmoothStrength} />
+            <Stepper label={t("tiltReach")} value={state.tiltReach} unit="%" step={25} onChange={actions.setTiltReach} />
+            <div className={styles.help}>{t("tiltReachNote")}</div>
         </div>
     );
 }

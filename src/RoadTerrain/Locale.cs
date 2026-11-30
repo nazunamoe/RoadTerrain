@@ -76,6 +76,7 @@ namespace RoadTerrain
 
             Opt(nameof(Setting.HeightStep), "Height step (m)", "How much one press raises or lowers the selected nodes.", "높이 단계 (m)", "한 번 누를 때 선택 노드를 올리거나 내리는 높이입니다.");
             Opt(nameof(Setting.SmoothStrength), "Slope fit strength", "1 makes the roads enter the junction at the terrain's slope; lower values stay closer to their current slope. The junction height always follows the terrain.", "경사 붙이기 강도", "1이면 도로가 지형 경사 그대로 교차로를 드나듭니다. 낮을수록 지금 도로 경사에 가깝게 남깁니다. 교차로 높이는 항상 지형에 맞춥니다.");
+            Opt(nameof(Setting.TiltReach), "Tilt reach (test)", "How far the whole-junction tilt carries into the connected roads. 100% fades out over the junction-side half of each road; lower values fade out more sharply near the junction. Press Tilt again after changing it.", "기울임 범위 (시험)", "통째로 기울인 교차로가 연결 도로로 이어지는 범위입니다. 100%는 도로의 교차로 쪽 절반에 걸쳐 풀리고, 낮출수록 교차로 가까이에서 급하게 풀립니다. 바꾼 뒤에는 '통째로 기울이기'를 다시 누르세요.");
 
             return d;
         }

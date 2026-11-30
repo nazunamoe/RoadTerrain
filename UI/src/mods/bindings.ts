@@ -26,6 +26,7 @@ export interface PanelState {
     cutFill: number;
     heightStep: number;
     smoothStrength: number;
+    tiltReach: number;
 }
 
 const EMPTY: PanelState = {
@@ -46,6 +47,7 @@ const EMPTY: PanelState = {
     cutFill: 0,
     heightStep: 0.5,
     smoothStrength: 1,
+    tiltReach: 100,
 };
 
 export const stateBinding = bindValue<string>(GROUP, "state", "{}");
@@ -81,4 +83,5 @@ export const actions = {
     setCutFill: send("setCutFill"),
     setHeightStep: send("setHeightStep"),
     setSmoothStrength: send("setSmoothStrength"),
+    setTiltReach: send("setTiltReach"),
 };
